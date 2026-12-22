@@ -6,7 +6,7 @@ let mouseTile = null, mouseAt = null, cursorNow = '';
 const CURSOR = {};
 function cursorFor(id) { return CURSOR[id] ||= (() => { const im = icon(id), c = makeCanvas(36, 36), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 36, 36); const [x, y] = id === 'hand' ? [18, 14] : [30, 5]; return `url(${c.toDataURL()}) ${x} ${y}, pointer`; })(); }
 function setCursor() {
-  let c = 'pointer'; if (mouseAt && !title && !paused) { const a = critterAt(...mouseAt); if (a && needsPet(a)) c = cursorFor('hand'); else if (S.loc === 'cave' && swordHeld()) c = cursorFor(held()); } else if (DECOR.on) c = DECOR.drag ? 'grabbing' : 'grab';
+  let c = 'pointer'; if (mouseAt && !title && !paused) { const a = critterAt(...mouseAt); if (a && needsPet(a) && !a.a?.ready) c = cursorFor('hand'); else if (S.loc === 'cave' && swordHeld()) c = cursorFor(held()); } else if (DECOR.on) c = DECOR.drag ? 'grabbing' : 'grab';
   if (c !== cursorNow) cv.style.cursor = cursorNow = c;
 }
 function resize() {
@@ -73,7 +73,7 @@ function render() {
         const im = o.k === 'pine' ? ART.pine[o.v % 3] : ART.oak[o.v % 6]; sh(26, X + 8, Y + 13); const behind = Math.abs(P.x - X - 8) < 17 && P.y < Y + 9 && P.y > Y - 34;
         add(Y + 14, () => { if (behind) g.globalAlpha = .5; g.drawImage(im, X - 12 + jig, Y - 38); g.globalAlpha = 1; });
       } else {
-        const im = { rock: ART.rock[o.v || 0], copper: ART.copperRock, gem: ART.gemRock, coal: ART.coalRock, weed: ART.weed[o.v || 0], log: ART.log }[o.t];
+        const im = { shrub: ART.bush[o.v || 0], rock: ART.rock[o.v || 0], copper: ART.copperRock, gem: ART.gemRock, coal: ART.coalRock, weed: ART.weed[o.v || 0], log: ART.log }[o.t];
         if (im) { if (o.t !== 'weed') sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); }
         else if (o.t === 'fence') { const f = (a, b) => S.obj[K(a, b)]?.t === 'fence', m = (f(x - 1, y) ? 1 : 0) | (f(x + 1, y) ? 2 : 0) | (f(x, y - 1) ? 4 : 0) | (f(x, y + 1) ? 8 : 0); add(Y + 12, () => g.drawImage(ART.fence[m], X - 1, Y - 5)); }
         else { const id = o.t === 'forage' ? o.id : o.t, im2 = icon(id); if (o.t !== 'forage') sh(14, X + 8, Y + 13); add(Y + 11, () => { g.drawImage(im2, X - 1, Y - 3); if (o.done) bubble(g, X + 8, Y - 6, 'jam:' + o.id); else if (o.id && o.t === 'jar') { g.fillStyle = CROPS[o.id].pal[1]; g.fillRect(X + 4, Y + 6, 8, 5); } }); if (o.t === 'lantern' && night) lights.push([X + 8, Y + 6, 54, '#ffc46a']); if (o.t === 'furnace') { const st = smeltState(o); if (o.job && st.left) { add(Y + 11.5, () => { g.fillStyle = Math.sin(T * 14) > 0 ? '#ffd86a' : '#ff9a3c'; g.fillRect(X + 6, Y + 10 - (Math.sin(T * 9) > 0 ? 1 : 0), 4, 4); for (let i = 0; i < 3; i++) { const t = (T * .5 + i / 3) % 1; g.globalAlpha = (1 - t) * .6; g.fillStyle = '#d8d0dc'; const r = 2 + t * 4 | 0; g.fillRect(X + 7 + Math.sin(t * 6 + i) * 2 + t * 5 | 0, Y - 4 - t * 20 | 0, r, r); } g.globalAlpha = 1; }); lights.push([X + 8, Y + 10, 40, '#ff9a4a']); } if (st.ready > 0) add(Y + 11.6, () => bubble(g, X + 8, Y - 6, o.job.id)); } }
@@ -92,16 +92,23 @@ function render() {
       if (/2$/.test(p.t)) continue;
       if (p.t === 'cave') { add(Y + 14, () => g.drawImage(ART.caveMouth, X + 8 - 49, Y + 16 - 46)); continue; }
       if (p.t === 'well') { im = ART.well; ox = 8; sh(36, X + 16, Y + 13); }
-      else if (p.t === 'fountain') { im = ART.fountain[T * 5 & 1]; ox = 8; } else if (p.t === 'trough') { im = ART.trough[S.trough > 0 ? 1 : 0]; ox = 8; } else if (p.t === 'bush') im = ART.bush[(p.x + p.y) % 2]; else { im = ART[p.t]; if (['board', 'bench', 'boat'].includes(p.t)) ox = 8; }
+      else if (p.t === 'fountain') { im = ART.fountain[T * 7 & 3]; ox = 8; } else if (p.t === 'stall') { im = ART.stall[p.v]; ox = 8; } else if (p.t === 'planter') im = ART.planter[p.v]; else if (p.t === 'sign') im = ART.sign; else if (p.t === 'trough') { im = ART.trough[S.trough > 0 ? 1 : 0]; ox = 8; } else if (p.t === 'bush') im = ART.bush[(p.x + p.y) % 2]; else { im = ART[p.t]; if (['board', 'bench', 'boat'].includes(p.t)) ox = 8; }
       if (p.t === 'lamp' && night) lights.push([X + 8, Y - 10, 64, '#ffc87a']); if (['lamp', 'barrel', 'crate', 'bin', 'bush'].includes(p.t)) sh(14, X + 8, Y + 14);
       add(Y + 13, () => g.drawImage(im, X + 8 + ox - (im.width >> 1), Y + 15 - im.height));
     }
+    for (const [y, sag] of [[14, 14], [20, 10]]) add(y * 16 - 8, () => {       // strings of flags between the lamps of the square
+      const x0 = 54 * 16 + 8, x1 = 67 * 16 + 8, top = y * 16 - 20, n = 52, col = ['#d9604f', '#ffd86a', '#5a9f6a', '#4d7ea8'];
+      if (x1 < cx || x0 > cx + vw) return;
+      for (let i = 0; i <= n; i++) { const q = i / n, X = x0 + (x1 - x0) * q | 0, Y = top + Math.sin(q * Math.PI * 2) ** 2 * sag | 0; g.fillStyle = INK; g.fillRect(X, Y, Math.ceil((x1 - x0) / n), 1); if (i % 2) { g.fillStyle = col[(i >> 1) % 4]; g.fillRect(X - 2, Y + 1, 5, 2); g.fillRect(X - 1, Y + 3, 3, 2); g.fillRect(X, Y + 5, 1, 1); } }
+    });
     for (const c of critters) {
       const t = c.a?.type || 'cat', im = ART.animals[t][c.f][c.moving ? Math.floor(c.anim) % 2 : 0], X = Math.round(c.x), Y = Math.round(c.y); sh(t === 'cow' ? 26 : t === 'sheep' ? 20 : 14, X, Y);
       add(Y, () => { g.drawImage(im, X - (im.width >> 1), Y - im.height + 1); if (c.a?.ready) bubble(g, X, Y - im.height - 2, ANIMALS[t].gives); });
     }
-    for (const n of npcs) if (!n.hidden) { const im = ART.people[n.id][n.dir][n.moving ? Math.floor(n.anim) % 4 : 0], X = Math.round(n.x), Y = Math.round(n.y); sh(14, X, Y); add(Y, () => { g.drawImage(im, X - 9, Y - 27); if (!title && (!S.people[n.id].met || (S.job && !S.jobDone && S.job.who === n.id && count(S.job.id) >= S.job.n))) { const b = Math.sin(T * 4) * 1.5 | 0; drawGlyphs(g, '!', X - 1, Y - 37 + b, '#ffd86a'); } }); }
+    for (const n of npcs) if (!n.hidden) { const im = ART.people[n.id][n.dir][n.moving ? Math.floor(n.anim) % 4 : 0], X = Math.round(n.x), Y = Math.round(n.y); sh(14, X, Y); add(Y, () => { g.drawImage(im, X - 9, Y - 29); if (!title && (!S.people[n.id].met || (S.job && !S.jobDone && S.job.who === n.id && count(S.job.id) >= S.job.n))) { const b = Math.sin(T * 4) * 1.5 | 0; drawGlyphs(g, '!', X - 1, Y - 37 + b, '#ffd86a'); } }); }
   } else if (cave) {
+    add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
+    lights.push([CAVE_SIGN.x * 16 + 8, CAVE_SIGN.y * 16 + 4, 34, '#ffd9a0']);
     for (const k in S.cave.obj) { const o = S.cave.obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
     for (const f of foes) { add(f.y + 5, () => drawFoe(g, f)); if (Math.hypot(f.x - P.x, f.y - P.y) < 150) lights.push([f.x, f.y, f.type === 'brood' ? 46 : 20, '#a0405a']); }
     for (const l of caveGlow) if (l[0] > cx - 80 && l[0] < cx + vw + 80 && l[1] > cy - 80 && l[1] < cy + vh + 80) lights.push(l);
@@ -128,7 +135,7 @@ function render() {
       const tool = P.tool || (FISHING ? { id: 'rod', t: FISHING.st === 'fly' ? FISHING.t : .3 } : null), im = P.sprites[P.dir][tool ? 0 : fr], drawTool = () => { if (!tool || tool.id === 'cut') return;
         const t = clamp(tool.t / .22, 0, 1), im2 = icon(tool.id), side = P.dir === 3 ? -1 : 1; g.save(); g.translate(X + (P.dir < 2 ? 5 : 6) * side, Y - 11); g.scale(side, 1);
         if (tool.id === 'can') { g.rotate(t * .5); g.drawImage(im2, 0, -8); } else { g.rotate(tool.id === 'rod' ? -.9 + t * .9 : -1.3 + t * t * 2.1); g.drawImage(im2, -3, -16); } g.restore(); };
-      if (P.dir === 1) drawTool(); if (blink) g.globalAlpha = .35; g.drawImage(im, X - 9, Y - 27 + b); g.globalAlpha = 1; if (P.dir !== 1) drawTool(); if (swordHeld() && SLASH.t > .2 && !tool) { const sd = P.dir === 3 ? -1 : 1; g.save(); g.translate(X + (P.dir === 2 || P.dir === 3 ? 2 : 6) * sd, Y - 8); g.scale(sd, 1); g.rotate(P.dir === 1 ? -.5 : .35); g.drawImage(icon(held()), -2, -15); g.restore(); }
+      if (P.dir === 1) drawTool(); if (blink) g.globalAlpha = .35; g.drawImage(im, X - 9, Y - 29 + b); g.globalAlpha = 1; if (P.dir !== 1) drawTool(); if (swordHeld() && SLASH.t > .2 && !tool) { const sd = P.dir === 3 ? -1 : 1; g.save(); g.translate(X + (P.dir === 2 || P.dir === 3 ? 2 : 6) * sd, Y - 8); g.scale(sd, 1); g.rotate(P.dir === 1 ? -.5 : .35); g.drawImage(icon(held()), -2, -15); g.restore(); }
       if (P.petting > 0) { const sd = P.dir === 3 ? -1 : 1, q = Math.sin(T * 16) * 2; g.drawImage(icon('hand'), X + DIR[P.dir][0] * 13 - 9 + (P.dir < 2 ? q : 0) | 0, Y - 20 + DIR[P.dir][1] * 9 + (P.dir > 1 ? q : 0) | 0); }
     });
     if (night && out) lights.push([P.x, P.y - 10, 44, '#c9a0a0']);
@@ -137,11 +144,11 @@ function render() {
   if (Co.on && !title) for (const [pid, o] of Object.entries(Co.others)) {
     const p = Co.players[pid]; if (!p || o.loc !== S.loc) continue; const X = Math.round(o.x), Y = Math.round(o.y) + 1, asleep = o.zz || p.asleep;
     if (!asleep) sh(14, X, Y - 1);
-    add(o.y, () => { if (!asleep) { g.drawImage(Co.spritesFor(p.look)[o.dir][o.m ? Math.floor(o.anim) % 4 : 0], X - 9, Y - 27); if (o.tool && o.tool !== 'cut') g.drawImage(icon(o.tool), X + (o.dir === 3 ? -20 : 3), Y - 24); else if (o.hold?.startsWith('sword') && o.loc === 'cave') g.drawImage(icon(o.hold), X + (o.dir === 3 ? -18 : 1), Y - 22); if (o.pet) g.drawImage(icon('hand'), X + DIR[o.dir][0] * 13 - 9, Y - 20 + DIR[o.dir][1] * 9); } });
+    add(o.y, () => { if (!asleep) { g.drawImage(Co.spritesFor(p.look)[o.dir][o.m ? Math.floor(o.anim) % 4 : 0], X - 9, Y - 29); if (o.tool && o.tool !== 'cut') g.drawImage(icon(o.tool), X + (o.dir === 3 ? -20 : 3), Y - 24); else if (o.hold?.startsWith('sword') && o.loc === 'cave') g.drawImage(icon(o.hold), X + (o.dir === 3 ? -18 : 1), Y - 22); if (o.pet) g.drawImage(icon('hand'), X + DIR[o.dir][0] * 13 - 9, Y - 20 + DIR[o.dir][1] * 9); } });
     add(9001, () => { const w = p.name.length * 4 + 3, ty = Y - (asleep ? 14 : 37); g.fillStyle = 'rgba(42,31,61,.75)'; g.fillRect(X - w / 2 - 1 | 0, ty - 2, w + 2, 9); drawName(g, asleep ? p.name + ' zz' : p.name, X, ty); });
   }
   // a small hand over the nearest animal that still wants petting
-  if (out && !title && !FISHING) { let c = null, d = 60; for (const q of critters) { const e = Math.hypot(q.x - P.x, q.y - P.y); if (needsPet(q) && e < d) { d = e; c = q; } } if (c && !(P.petting > 0)) { const h = ART.animals[c.a?.type || 'cat'][0][0].height; add(9e3, () => g.drawImage(icon('hand'), c.x - 9 | 0, c.y - h - (c.a?.ready ? 34 : 15) + Math.sin(T * 4) * 1.5 | 0)); } }
+  if (out && !title && !FISHING) { let c = null, d = 60; for (const q of critters) { const e = Math.hypot(q.x - P.x, q.y - P.y); if (needsPet(q) && !q.a?.ready && e < d) { d = e; c = q; } } if (c && !(P.petting > 0)) { const h = ART.animals[c.a?.type || 'cat'][0][0].height; add(9e3, () => g.drawImage(icon('hand'), c.x - 9 | 0, c.y - h - (c.a?.ready ? 34 : 15) + Math.sin(T * 4) * 1.5 | 0)); } }
   list.sort((a, b) => a[0] - b[0]); for (const l of list) l[1]();
   // the tile you are about to use
   if (!title && !paused && !FISHING && !P.tool) { let t = null; if (mouseTile && !Input.touch && !(cave && swordHeld())) { const it = intent(...mouseTile); t = it && it.label !== 'Eat' && Math.hypot(mouseTile[0] * 16 + 8 - P.x, mouseTile[1] * 16 + 8 - P.y) < 160 ? { x: mouseTile[0], y: mouseTile[1] } : null; } if (!t) { const q = target(); if (q.it && q.it.label !== 'Eat') t = q; } if (t) corner(g, t.x * 16, t.y * 16); }

@@ -115,69 +115,100 @@ function treeSprite(kind, pal, seed) {
   return s.outline().canvas();
 }
 
+// People: slim, big-headed farm folk, drawn from their "look". Every part is optional, so old saves still work.
 function personSprites(L) {
-  const skin = L.skin, skinD = mix(skin, '#8a3f4a', .3), hair = L.hair, hairL = mix(hair, '#ffe8c8', .28), hairD = mix(hair, INK, .35);
-  const sh = L.shirt, shD = mix(sh, INK, .28), shL = mix(sh, '#ffffff', .22), pa = L.pants, paD = mix(pa, INK, .3), shoe = '#4a3038';
+  const skin = L.skin, skinD = mix(skin, '#8a3f4a', .28), skinL = mix(skin, '#fff6e0', .25);
+  const hair = L.hair, hairL = mix(hair, '#fff0d0', .34), hairD = mix(hair, INK, .34);
+  const tones = c => [mix(c, INK, .32), c, mix(c, '#ffffff', .24)];
+  const top = L.top || 'tee', bottom = L.bottom || 'pants', feet = L.feet || 'shoes', hat = L.hat || 'none', st = L.style || 'short';
+  const [shD, sh, shL] = tones(L.shirt), [paD, pa, paL] = tones(L.pants), [soD, so] = tones(L.shoes || '#5a3a34'), [haD, ha, haL] = tones(L.hatc || '#c8553d');
+  const eye = L.eyes || '#3f6fb0', [meD, me, meL] = tones('#a9b0c0'), GOLD = '#ffd86a', BELT = '#4a3038';
   const frame = (dir, f) => {
-    const s = new Sp(18, 28), lift = f === 1 || f === 3, b = lift ? 1 : 0, sm = L.small ? 3 : 0, o = 2 + sm - b + b;
-    const top = o + (lift ? -1 : 0);
-    // legs
-    const ly = 20, lh = 6;
-    if (dir === 2) {
-      if (!lift) s.rect(6, ly, 5, lh, pa).rect(6, ly, 2, lh, paD).rect(6, 25, 6, 2, shoe);
-      else { const a = f === 1 ? 1 : -1; s.rect(7 - 2 * a, ly, 3, lh - 1, paD).rect(7 - 2 * a, 24, 4, 2, shoe).rect(7 + a, ly, 3, lh, pa).rect(7 + a, 25, 4, 2, shoe); }
+    const s = new Sp(18, 30), step = f === 1 || f === 3, sm = L.small ? 3 : 0;
+    const t = sm - (step ? 1 : 0);                       // the whole upper body bobs while walking
+    const hy = 5 + t, ty = 16 + t, hip = 22 + t, side = dir === 2;
+    // ---------- legs and feet ----------
+    const long = top === 'robe' || top === 'dress';
+    const leg = (x, w, lift, col, dk) => {
+      const end = 27 - lift;
+      for (let y = hip; y <= end; y++) { const bare = (bottom === 'shorts' && y > hip + 1) || bottom === 'skirt'; s.rect(x, y, w, 1, bare ? skin : col); s.px(x, y, bare ? skinD : dk); }
+      if (feet === 'boots') s.rect(x, end - 2, w, 3, so).px(x, end - 2, soD).rect(x, end - 2, w, 1, mix(so, '#ffffff', .2));
+    };
+    const shoe = (x, w, lift) => { const y = 28 - lift; s.rect(x, y, w, 1, soD).rect(x + 1, y - (feet === 'sandals' ? 0 : 1), Math.max(1, w - 2), 1, feet === 'sandals' ? soD : so); if (feet === 'sandals') s.rect(x, y - 1, w, 1, skin); };
+    if (side) {
+      const a = f === 1 ? 2 : f === 3 ? -2 : 0;
+      leg(8 - a, 2, step ? 1 : 0, paD, paD); shoe(8 - a, 3, step ? 1 : 0);
+      leg(8 + a, 3, 0, pa, paD); shoe(8 + a, 4, 0);
     } else {
-      const l = f === 1 ? 2 : 0, r = f === 3 ? 2 : 0;
-      s.rect(5, ly, 3, lh - l, pa).rect(5, 25 - l, 3, 2, shoe).rect(10, ly, 3, lh - r, pa).rect(10, 25 - r, 3, 2, shoe).rect(8, ly, 2, 2, paD);
-      s.rect(7, ly, 1, lh - l - 1, paD).rect(12, ly, 1, lh - r - 1, paD);
+      const l = f === 1 ? 1 : 0, r = f === 3 ? 1 : 0;
+      leg(6, 2, l, pa, paD); leg(10, 2, r, pa, paD); shoe(5, 3, l); shoe(10, 3, r);
+      if (bottom !== 'skirt') s.rect(8, hip, 2, 1, paD);
     }
-    // body
-    const by = top + 11, bh = 20 - by + 1;
-    if (dir === 2) {
-      s.rect(5, by, 7, bh, sh).rect(5, by, 2, bh, shD).rect(9, by, 2, 1, shL);
-      const sw = f === 1 ? 2 : f === 3 ? -2 : 0;
-      s.rect(7 + (sw > 0 ? 1 : sw < 0 ? -1 : 0), by + 1, 3, 3, shD).rect(7 + sw, by + 4, 3, 2, skin);
-      if (L.apron) s.rect(10, by + 2, 2, bh - 2, L.apron);
-    } else {
-      s.rect(4, by, 10, bh, sh).rect(12, by, 2, bh, shD).rect(5, by, 4, 1, shL);
-      const la = f === 1 ? -1 : 0, ra = f === 3 ? -1 : 0;
-      s.rect(3, by + 1, 2, 4 + la, shL).rect(3, by + 5 + la, 2, 2, skin).rect(13, by + 1, 2, 4 + ra, shD).rect(13, by + 5 + ra, 2, 2, skinD);
-      if (L.apron && dir === 0) s.rect(6, by + 2, 6, bh - 1, L.apron).rect(7, by, 1, 2, L.apron).rect(10, by, 1, 2, L.apron);
-      if (dir === 0 && !L.apron) s.rect(8, by, 2, 1, skin);
+    // ---------- body ----------
+    const bx = side ? 7 : 6, bw = side ? 5 : 6;
+    if (side) s.rect(bx, ty, bw, 6, sh).rect(bx, ty, 1, 6, shD).rect(bx + bw - 1, ty, 1, 3, shL);
+    else s.rect(5, ty, 8, 1, sh).rect(bx, ty + 1, bw, 5, sh).rect(bx + bw - 1, ty + 1, 1, 5, shD).px(bx, ty + 1, shL).px(bx, ty + 2, shL);
+    if (bottom === 'skirt' && !long) { s.rect(bx - 1, hip, bw + 2, 3, pa).rect(bx - (side ? 1 : 2), hip + 2, bw + (side ? 3 : 4), 1, pa).rect(bx - 1, hip, bw + 2, 1, paL).px(bx + 2, hip + 1, paD).px(bx + 2, hip + 2, paD).px(bx + bw - 2, hip + 2, paD); }
+    else s.rect(bx, hip - 1, bw, 1, BELT).rect(bx, hip, bw, 1, pa);
+    if (top === 'overalls') { s.rect(bx + 1, ty + 2, bw - 2, 4, pa).rect(bx + 1, ty + 2, bw - 2, 1, paL).rect(bx, hip - 1, bw, 1, pa); if (dir === 0) s.rect(bx + 1, ty, 1, 2, pa).rect(bx + bw - 2, ty, 1, 2, pa).px(bx + 1, ty + 2, GOLD).px(bx + bw - 2, ty + 2, GOLD); if (dir === 1) s.line(bx + 1, ty, bx + bw - 2, ty + 2, pa).line(bx + bw - 2, ty, bx + 1, ty + 2, pa); }
+    else if (top === 'vest') { const v = '#6b4a35', vD = '#4a3038'; if (dir === 0) s.rect(bx, ty, 2, 5, v).rect(bx + bw - 2, ty, 2, 5, vD).rect(8, ty, 2, 5, sh).px(8, ty + 2, GOLD).px(8, ty + 4, GOLD); else s.rect(bx, ty, bw, 5, v).rect(bx + bw - 1, ty, 1, 5, vD); }
+    else if (top === 'jacket') { s.rect(bx, ty, bw, 6, sh).rect(bx + bw - 1, ty, 1, 6, shD); if (dir === 0) s.rect(8, ty, 2, 6, '#f4ecdc').px(7, ty, shL).px(10, ty, shL).px(7, ty + 1, shL).px(10, ty + 1, shL).rect(bx, hip - 1, bw, 1, shD); }
+    else if (top === 'tunic') { s.rect(bx - (side ? 0 : 1), hip - 1, bw + (side ? 0 : 2), 4, sh).rect(bx - (side ? 0 : 1), hip + 2, bw + (side ? 0 : 2), 1, GOLD).rect(bx, hip - 1, bw, 1, BELT); if (dir === 0) s.px(8, hip - 1, GOLD).px(8, ty, skinD).px(9, ty, skinD).px(8, ty + 1, shD).px(9, ty + 1, shD); }
+    else if (top === 'dress' || top === 'robe') {
+      const end = top === 'robe' ? 27 + Math.min(0, t) : hip + 3;
+      for (let y = hip - 1; y <= end; y++) { const g = Math.min(2, (y - hip + 2) >> 1), x0 = bx - (side ? g >> 1 : g), x1 = bx + bw - 1 + (side ? g >> 1 : g); s.rect(x0, y, x1 - x0 + 1, 1, sh).px(x0, y, shL).px(x1, y, shD); if (!side) s.px(8, y, y > hip ? shD : sh); }
+      s.rect(bx, hip - 1, bw, 1, top === 'robe' ? GOLD : haD); if (top === 'robe') s.rect(bx - 1, end, bw + 2, 1, GOLD);
+    } else if (top === 'armor') {
+      s.rect(bx, ty, bw, 5, me).rect(bx, ty, bw, 1, meL).rect(bx + bw - 1, ty, 1, 5, meD).rect(bx, ty + 4, bw, 1, meD);
+      if (dir === 0) s.rect(8, ty + 1, 2, 4, sh).px(8, ty + 1, shL);
+      if (!side) s.rect(3, ty, 3, 2, me).rect(3, ty, 3, 1, meL).rect(12, ty, 3, 2, me).rect(12, ty, 3, 1, meL); else s.rect(7, ty, 3, 2, meL);
+    } else if (top === 'tee' && dir === 0) s.px(8, ty, skinD).px(9, ty, skinD);
+    if (L.apron && dir !== 1) { const ax = side ? bx + bw - 2 : bx + 1, aw = side ? 2 : bw - 2; s.rect(ax, ty + 2, aw, 7, L.apron).rect(ax, ty + 2, aw, 1, mix(L.apron, '#ffffff', .3)).rect(ax, ty + 8, aw, 1, mix(L.apron, INK, .2)); if (!side) s.px(bx + 1, ty + 1, L.apron).px(bx + bw - 2, ty + 1, L.apron); }
+    // ---------- arms ----------
+    const sleeve = top === 'armor' ? meD : top === 'overalls' || top === 'vest' || top === 'tee' ? sh : shD;
+    const full = top === 'jacket' || top === 'robe' || top === 'tunic' || top === 'armor';
+    const arm = (x, len, col, hand) => { for (let i = 0; i < len; i++) s.px(x, ty + 1 + i, i < (full ? len : 2) ? col : hand).px(x + 1, ty + 1 + i, i < (full ? len : 2) ? col : hand); s.rect(x, ty + 1 + len, 2, 1, hand); };
+    if (side) { const sw = f === 1 ? 2 : f === 3 ? -2 : 0; for (let i = 0; i < 5; i++) { const x = 8 + Math.round(sw * i / 4); s.rect(x, ty + 1 + i, 2, 1, i < (full ? 4 : 2) ? mix(sleeve, INK, .16) : skin); } s.rect(8 + sw, ty + 6, 2, 1, skin); }
+    else { const la = f === 1 ? -1 : 0, ra = f === 3 ? -1 : 0; arm(4, 4 + la, sleeve === sh ? shL : sleeve, skin); arm(12, 4 + ra, sleeve === sh ? shD : sleeve, skinD); }
+    // ---------- head ----------
+    if (side) s.rect(7, hy, 7, 1, skin).rect(6, hy + 1, 9, 8, skin).rect(7, hy + 9, 7, 1, skin).rect(9, hy + 10, 4, 1, skinD).px(15, hy + 6, skin);
+    else s.rect(6, hy, 6, 1, skin).rect(5, hy + 1, 8, 8, skin).rect(6, hy + 9, 6, 1, skin).rect(8, hy + 10, 2, 1, skinD).px(4, hy + 6, skin).px(13, hy + 6, skinD);
+    const eyeAt = (x, flip) => { s.rect(x, hy + 5, 2, 1, INK); s.px(x + (flip ? 1 : 0), hy + 6, '#ffffff').px(x + (flip ? 0 : 1), hy + 6, eye); s.px(x + (flip ? 1 : 0), hy + 7, skinD).px(x + (flip ? 0 : 1), hy + 7, mix(eye, INK, .4)); };
+    if (dir === 0) { eyeAt(6, false); eyeAt(10, true); s.px(8, hy + 8, skinD).px(9, hy + 8, skinD).px(5, hy + 8, '#f0948c').px(12, hy + 8, '#f0948c'); if (L.beard) s.rect(6, hy + 8, 6, 2, hair).rect(7, hy + 10, 4, 1, hairD).rect(5, hy + 6, 1, 3, hair).rect(12, hy + 6, 1, 3, hairD).rect(8, hy + 8, 2, 1, skinD); }
+    if (side) { s.rect(11, hy + 5, 2, 1, INK).px(11, hy + 6, '#ffffff').px(12, hy + 6, eye).px(12, hy + 7, mix(eye, INK, .4)).px(10, hy + 8, '#f0948c').px(13, hy + 8, skinD); if (L.beard) s.rect(9, hy + 8, 5, 2, hair).rect(10, hy + 10, 3, 1, hairD); }
+    // ---------- hair ----------
+    if (st !== 'bald') {
+      if (dir === 0) {
+        s.rect(6, hy - 2, 6, 1, hair).rect(5, hy - 1, 8, 2, hair).rect(4, hy, 10, 2, hair).rect(4, hy + 2, 1, 4, hair).rect(13, hy + 2, 1, 4, hairD)
+          .rect(5, hy + 2, 3, 1, hair).px(5, hy + 3, hair).px(9, hy + 2, hair).rect(11, hy + 2, 2, 1, hair).px(12, hy + 3, hairD)
+          .rect(6, hy - 1, 3, 1, hairL).px(5, hy, hairL).rect(12, hy, 2, 2, hairD);
+      } else if (dir === 1) {
+        s.rect(6, hy - 2, 6, 1, hair).rect(5, hy - 1, 8, 2, hair).rect(4, hy, 10, 8, hair).rect(5, hy + 8, 8, 1, hairD).rect(6, hy - 1, 3, 2, hairL).rect(12, hy + 1, 2, 7, hairD).px(7, hy + 4, hairD).px(8, hy + 6, hairD);
+      } else {
+        s.rect(8, hy - 2, 5, 1, hair).rect(6, hy - 1, 8, 2, hair).rect(5, hy, 10, 2, hair).rect(5, hy + 2, 4, 5, hair).rect(5, hy + 4, 2, 4, hairD).rect(9, hy + 2, 1, 2, hair).px(13, hy + 2, hair).px(14, hy + 2, hair).rect(8, hy - 1, 4, 1, hairL);
+      }
     }
-    // head
-    const hy = top + 1;
-    s.rect(4, hy, 10, 10, skin).rect(3, hy + 2, 12, 6, skin);
-    if (dir === 0) {
-      s.rect(5, hy + 9, 8, 1, skinD);
-      s.rect(6, hy + 5, 1, 2, INK).rect(11, hy + 5, 1, 2, INK).dots('#f0948c', 5, hy + 7, 12, hy + 7).dots(skinD, 8, hy + 8, 9, hy + 8);
-      if (L.beard) s.rect(4, hy + 7, 10, 3, hair).rect(3, hy + 5, 1, 3, hair).rect(14, hy + 5, 1, 3, hair).rect(8, hy + 7, 2, 1, skinD);
-      s.rect(4, hy - 1, 10, 3, hair).rect(3, hy, 12, 2, hair).rect(3, hy + 2, 2, 3, hair).rect(13, hy + 2, 2, 3, hairD).rect(6, hy, 4, 1, hairL);
-      s.dots(hair, 5, hy + 2, 6, hy + 2, 7, hy + 2, 8, hy + 2, 5, hy + 3, 12, hy + 2);
-    } else if (dir === 1) {
-      s.rect(4, hy - 1, 10, 9, hair).rect(3, hy, 12, 7, hair).rect(5, hy, 5, 1, hairL).rect(12, hy + 1, 3, 6, hairD).rect(5, hy + 8, 8, 1, hairD);
-    } else {
-      s.rect(12, hy + 5, 1, 2, INK).px(13, hy + 7, '#f0948c').px(15, hy + 6, skin).rect(6, hy + 9, 7, 1, skinD);
-      if (L.beard) s.rect(8, hy + 7, 7, 3, hair);
-      s.rect(4, hy - 1, 10, 3, hair).rect(3, hy, 11, 2, hair).rect(3, hy + 2, 5, 5, hair).rect(3, hy + 3, 2, 4, hairD).rect(6, hy, 5, 1, hairL).dots(hair, 12, hy + 2, 13, hy + 2, 8, hy + 2, 8, hy + 3);
-    }
-    // hairstyles
-    const st = L.style;
-    if (st === 'long') {
-      if (dir === 0) s.rect(3, hy + 4, 1, 8, hair).rect(2, hy + 3, 1, 8, hair).rect(14, hy + 4, 1, 8, hairD).rect(15, hy + 3, 1, 8, hairD);
-      if (dir === 1) s.rect(3, hy + 6, 12, 7, hair).rect(12, hy + 6, 3, 7, hairD).rect(6, hy + 7, 1, 5, hairL);
-      if (dir === 2) s.rect(2, hy + 4, 5, 8, hair).rect(2, hy + 5, 2, 7, hairD);
-    } else if (st === 'bun') {
-      if (dir === 2) s.ell(3, hy, 3, 3, [hairD, hair, hairL]); else s.ell(9, hy - 1.5, 3.5, 3, [hairD, hair, hairL]);
-    } else if (st === 'messy') s.dots(hair, 4, hy - 2, 7, hy - 2, 8, hy - 2, 11, hy - 2, 13, hy - 2, 2, hy + 1, 15, hy + 1);
-    if (L.hat === 'straw') {
-      const a = '#e9c46a', d = '#c4963f', li = '#f9e3a0';
-      s.rect(1, hy + 1, 16, 2, a).rect(1, hy + 2, 16, 1, d).rect(4, hy - 3, 10, 4, a).rect(5, hy - 4, 7, 1, li).rect(5, hy - 3, 3, 2, li).rect(4, hy, 10, 1, L.hatc || '#c8553d');
-    } else if (L.hat === 'cap') {
-      const a = L.hatc || '#c8553d', d = mix(a, INK, .3), li = mix(a, '#ffffff', .3);
-      s.rect(4, hy - 2, 10, 4, a).rect(3, hy, 12, 2, a).rect(5, hy - 2, 4, 1, li);
-      if (dir === 0) s.rect(4, hy + 2, 10, 1, d); if (dir === 2) s.rect(11, hy + 1, 6, 1, d);
-    }
+    const front = dir === 0, back = dir === 1;
+    if (st === 'long') { if (front) s.rect(3, hy + 3, 2, 10, hair).rect(13, hy + 3, 2, 10, hairD).px(4, hy + 13, hairD); if (back) s.rect(4, hy + 6, 10, 9, hair).rect(11, hy + 7, 3, 8, hairD).rect(6, hy + 7, 1, 6, hairL); if (side) s.rect(3, hy + 3, 4, 11, hair).rect(3, hy + 6, 2, 9, hairD); }
+    else if (st === 'bob') { if (front) s.rect(3, hy + 2, 2, 8, hair).rect(13, hy + 2, 2, 8, hairD); if (back) s.rect(3, hy + 3, 12, 7, hair).rect(12, hy + 4, 3, 6, hairD); if (side) s.rect(4, hy + 2, 5, 8, hair).rect(4, hy + 7, 3, 3, hairD); }
+    else if (st === 'bun') { if (side) s.ell(5, hy, 3, 3, [hairD, hair, hairL]); else s.ell(9, hy - 2, 3.2, 2.6, [hairD, hair, hairL]); }
+    else if (st === 'messy') s.dots(hair, 4, hy - 2, 7, hy - 3, 8, hy - 3, 12, hy - 2, 14, hy, 3, hy + 2, 14, hy + 4, 3, hy + 5);
+    else if (st === 'spiky') { s.dots(hair, 4, hy - 2, 5, hy - 2, 4, hy - 3, 8, hy - 3, 9, hy - 3, 9, hy - 4, 12, hy - 2, 13, hy - 3, 14, hy - 1, 3, hy, 14, hy + 1, 3, hy + 3); s.dots(hairL, 8, hy - 2, 5, hy - 1); }
+    else if (st === 'ponytail') { if (side) s.rect(3, hy + 1, 3, 3, hair).rect(2, hy + 3, 3, 8, hair).rect(2, hy + 8, 2, 4, hairD).rect(4, hy + 1, 1, 2, haD); if (back) s.rect(7, hy + 4, 4, 11, hair).rect(9, hy + 5, 2, 10, hairD).rect(7, hy + 4, 4, 1, ha); if (front) s.rect(14, hy + 2, 2, 8, hairD).px(15, hy + 10, hairD).px(14, hy + 2, ha); }
+    else if (st === 'pigtails') { if (side) s.rect(4, hy + 5, 3, 8, hair).rect(4, hy + 10, 2, 3, hairD).rect(5, hy + 5, 2, 1, ha); else s.rect(2, hy + 5, 3, 7, hair).rect(13, hy + 5, 3, 7, hairD).rect(3, hy + 4, 2, 1, ha).rect(13, hy + 4, 2, 1, ha).px(3, hy + 12, hairD).px(14, hy + 12, hairD); }
+    else if (st === 'braid') { const x = side ? 4 : back ? 8 : 13; for (let i = 0; i < (side || back ? 10 : 9); i++) s.rect(x, hy + 6 + i, 2, 1, i % 3 === 2 ? hairD : hair).px(x + (i % 3 === 0 ? 0 : 1), hy + 6 + i, i % 3 === 0 ? hairL : hair); s.rect(x, hy + (side || back ? 15 : 14), 2, 1, ha); }
+    else if (st === 'curly') { for (const [x, y] of side ? [[6, 0], [9, -2], [12, -1], [4, 3], [4, 7], [6, 8]] : back ? [[5, 0], [9, -2], [13, 0], [4, 4], [14, 4], [5, 8], [9, 9], [13, 8]] : [[5, 0], [9, -2], [13, 0], [3, 4], [15, 4], [3, 8], [15, 8]]) s.ell(x, hy + y, 2.3, 2.3, [hairD, hair, hairL]); }
+    else if (st === 'mohawk') { if (side) s.rect(7, hy - 3, 6, 4, hair).rect(8, hy - 4, 4, 1, hairL); else s.rect(8, hy - 4, 2, 6, hair).px(8, hy - 4, hairL).rect(9, hy - 3, 1, 5, hairD); const bare = side ? [[5, 1], [6, 0]] : [[4, 0], [4, 1], [5, -1], [13, 0], [13, 1], [12, -1]]; for (const [x, y] of bare) s.px(x, hy + y, skinD); }
+    // ---------- hats ----------
+    if (hat === 'straw') s.rect(2, hy, 14, 2, '#e9c46a').rect(2, hy + 1, 14, 1, '#c4963f').rect(5, hy - 3, 8, 3, '#e9c46a').rect(6, hy - 3, 3, 2, '#f9e3a0').rect(5, hy - 1, 8, 1, ha);
+    else if (hat === 'cap') { s.rect(5, hy - 3, 8, 2, ha).rect(4, hy - 1, 10, 2, ha).rect(6, hy - 3, 3, 1, haL).rect(4, hy + 1, 10, 1, haD); if (dir === 0) s.rect(5, hy + 2, 8, 1, haD); if (side) s.rect(13, hy + 1, 4, 1, haD); }
+    else if (hat === 'wizard') { const x = side ? 8 : 9; for (let i = 0; i < 6; i++) s.rect(x - (i >> 1) - (i ? 1 : 0), hy - 5 + i, i + 1 + (i ? 1 : 0), 1, ha); s.rect(2, hy + 1, 14, 2, ha).rect(2, hy + 2, 14, 1, haD).rect(5, hy, 8, 1, GOLD).px(x - 1, hy - 3, GOLD); }
+    else if (hat === 'beanie') s.rect(6, hy - 3, 6, 1, ha).rect(4, hy - 2, 10, 3, ha).rect(6, hy - 2, 3, 1, haL).rect(4, hy + 1, 10, 2, haD).rect(8, hy - 5, 2, 2, haL);
+    else if (hat === 'bandana') { s.rect(4, hy - 1, 10, 3, ha).rect(5, hy - 2, 8, 1, ha).rect(4, hy + 1, 10, 1, haD).px(7, hy, '#fff6dc').px(11, hy - 1, '#fff6dc'); if (side || back) s.rect(side ? 3 : 8, hy + 2, 2, 3, haD); }
+    else if (hat === 'cowboy') s.rect(1, hy + 1, 16, 1, '#8a5a35').rect(2, hy, 14, 1, '#a8713f').dots('#8a5a35', 1, hy, 16, hy).rect(5, hy - 3, 8, 3, '#a8713f').rect(6, hy - 4, 6, 1, '#c4915c').rect(8, hy - 4, 2, 1, '#8a5a35').rect(5, hy - 1, 8, 1, haD);
+    else if (hat === 'flowers') { s.rect(4, hy, 10, 1, LEAF[1]); for (let i = 0; i < 5; i++) s.rect(4 + i * 2, hy - 1 + (i & 1), 2, 2, ['#ff8a90', '#ffd86a', '#ffffff', '#b69ae0', '#ff8a90'][i]).px(5 + i * 2, hy - 1 + (i & 1), '#f2a33a'); }
+    else if (hat === 'headband') { s.rect(4, hy + 1, 10, 1, ha).px(5, hy + 1, haL); if (side) s.rect(3, hy + 2, 2, 3, ha); }
+    else if (hat === 'helmet') { s.rect(6, hy - 3, 6, 1, meL).rect(4, hy - 2, 10, 4, me).rect(5, hy - 2, 3, 2, meL).rect(4, hy + 2, 10, 1, meD).rect(8, hy - 5, 2, 3, ha); if (front) s.rect(4, hy + 3, 1, 4, me).rect(13, hy + 3, 1, 4, meD); if (side) s.rect(5, hy + 3, 3, 4, meD); if (back) s.rect(4, hy + 3, 10, 4, me); }
     return s.outline();
   };
   const out = [[], [], [], []];
@@ -431,7 +462,28 @@ function buildStatic() {
   ART.bin = mk(20, 20, s => s.rect(2, 7, 16, 11, WOOD[1]).rect(2, 11, 16, 1, WOOD[0]).rect(2, 14, 16, 1, WOOD[0]).rect(1, 3, 18, 5, WOOD[2]).rect(1, 3, 18, 1, WOOD[3]).rect(8, 7, 4, 3, '#ffd86a').rect(2, 7, 2, 11, WOOD[2]));
   ART.lamp = mk(12, 34, s => s.rect(5, 12, 2, 20, '#4a4560').rect(5, 12, 1, 20, '#6d6888').rect(3, 31, 6, 2, '#4a4560').rect(2, 3, 8, 9, '#4a4560').rect(3, 4, 6, 7, '#ffe08a').rect(4, 5, 2, 4, '#fffbe0').rect(1, 2, 10, 2, '#6d6888').rect(5, 0, 2, 2, '#6d6888'));
   ART.board = mk(28, 28, s => { s.rect(4, 6, 3, 21, WOOD[1]).rect(21, 6, 3, 21, WOOD[1]).rect(1, 7, 26, 14, WOOD[2]).rect(2, 8, 24, 12, '#b98a5a').rect(1, 4, 26, 3, WOOD[3]).rect(4, 9, 7, 8, '#fff6e0').rect(13, 10, 6, 7, '#ffe6a0').rect(20, 9, 5, 6, '#dff0ea').dots('#e8554d', 7, 9, 16, 10, 22, 9); s.rect(5, 12, 5, 1, '#a898a0').rect(5, 14, 4, 1, '#a898a0').rect(14, 13, 4, 1, '#c0a060'); });
-  ART.fountain = [0, 1].map(f => mk(40, 40, s => { s.ell(20, 29, 18, 9, ROCK).ell(20, 27, 15, 6.5, ['#4d9cc4', '#6cbcd8', '#8fd6e6']).rect(18, 12, 5, 16, ROCK[2]).rect(21, 12, 2, 16, ROCK[1]).ell(20.5, 13, 7, 3, ROCK).ell(20.5, 12, 5, 1.8, ['#8fd6e6', '#c4f0f4']); for (let i = 0; i < 6; i++) { const y = 14 + (i * 3 + f * 2) % 13; s.px(13 + (i % 2), y, '#d8f8fa').px(27 - (i % 2), y + 1, '#d8f8fa'); } s.rect(20, 7 + f, 2, 5, '#d8f8fa'); }));
+  ART.fountain = [0, 1, 2, 3].map(f => mk(66, 64, s => {
+    const water = ['#3f8fb8', '#5fb0d0', '#8fd6e6'], foam = '#e4fbfc';
+    s.ell(33, 49, 32, 14, ROCK).ell(33, 46, 32, 13, ['#8e889c', '#b8b3c3', '#d8d5df']).ell(33, 46, 28, 10, water);
+    for (let i = 0; i < 12; i++) { const A = i / 12 * 6.283; s.rect(33 + Math.cos(A) * 30 - 1 | 0, 46 + Math.sin(A) * 11.5 - 1 | 0, 2, 2, i % 3 ? '#a9a4b3' : '#d9a441'); }
+    for (let i = 0; i < 5; i++) { const r = (f + i * 2) % 8; s.rect(14 + i * 9, 45 + (i % 3) * 3, 2 + r % 4, 1, foam); }
+    s.rect(29, 30, 9, 18, ROCK[2]).rect(35, 30, 3, 18, ROCK[1]).rect(29, 30, 2, 18, ROCK[3]).rect(27, 44, 13, 4, ROCK[2]);
+    s.ell(33, 31, 17, 6.5, ['#8e889c', '#b8b3c3', '#d8d5df']).ell(33, 29.5, 14, 4, water);
+    for (const x of [17, 49]) for (let y = 0; y < 14; y++) if ((y + f) % 4 < 3) s.rect(x + (x < 33 ? -y / 7 : y / 7) | 0, 32 + y, 1, 1, (y + f) % 2 ? foam : water[2]);
+    for (const x of [24, 42]) for (let y = 0; y < 10; y++) if ((y + f * 2) % 4 < 2) s.px(x, 34 + y, water[2]);
+    s.rect(31, 16, 5, 13, ROCK[2]).rect(34, 16, 2, 13, ROCK[1]).ell(33.5, 17, 8, 3.4, ['#8e889c', '#b8b3c3', '#d8d5df']).ell(33.5, 16, 6, 2, water);
+    for (let y = 0; y < 9; y++) if ((y + f) % 3) s.px(26 - y / 5 | 0, 18 + y, foam).px(41 + y / 5 | 0, 18 + y, foam);
+    s.ell(33.5, 11, 3, 3.6, ['#a86a1c', '#e0a030', '#ffd86a', '#fff0b0']).rect(33, 3 + f % 2, 1, 5, foam).dots(foam, 31, 5 + f % 3, 35, 4 + (f + 1) % 3, 29, 9 + f, 37, 9 + (f + 2) % 4);
+  }));
+  ART.planter = [['#ff8a90', '#ffd0d0'], ['#ffd86a', '#fff3b8'], ['#b69ae0', '#e8dcff']].map(([c, l]) => mk(18, 20, s => { s.rect(2, 12, 14, 7, WOOD[2]).rect(2, 12, 14, 2, WOOD[3]).rect(2, 18, 14, 1, WOOD[0]).rect(3, 9, 12, 4, LEAF[0]); for (const [x, y] of [[4, 8], [8, 6], [12, 8], [6, 10], [11, 11], [14, 10]]) s.ell(x, y, 2, 2, [c, c, l]).px(x, y, '#f2a33a'); s.rect(5, 5, 1, 3, LEAF[2]).rect(13, 4, 1, 4, LEAF[1]); }));
+  ART.stall = [['#c8553d', '#fff3dc'], ['#33748a', '#fff3dc']].map(([a, b], v) => mk(36, 46, s => {
+    for (const x of [2, 31]) s.rect(x, 12, 3, 33, WOOD[2]).rect(x + 2, 12, 1, 33, WOOD[0]);
+    for (let i = 0; i < 9; i++) { const c = i % 2 ? b : a; s.rect(i * 4, 4, 4, 11, c).rect(i * 4, 4, 4, 2, mix(c, '#ffffff', .3)).rect(i * 4 + 1, 15, 2, 2, c); }
+    s.rect(1, 3, 34, 2, WOOD[1]).rect(1, 29, 34, 14, WOOD[2]).rect(1, 28, 34, 3, WOOD[3]).rect(1, 42, 34, 2, WOOD[0]); for (const x of [9, 18, 27]) s.rect(x, 31, 1, 11, WOOD[1]);
+    const goods = v ? [['#6fa8c9', '#a4d4e6'], ['#e8a83a', '#ffe08a'], ['#8a62ad', '#c9b2ea']] : [['#c0394f', '#ff8a90'], ['#e8702c', '#ffb45c'], ['#4f9a5a', '#a9dc74']];
+    goods.forEach(([c, l], i) => { const x = 5 + i * 10; s.rect(x, 25, 8, 3, '#8a5a35').ell(x + 2.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 5.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 4, 21.5, 2.4, 2.4, [c, c, l]); });
+  }));
+  ART.sign = mk(18, 20, s => { s.rect(8, 11, 3, 8, WOOD[1]).rect(8, 11, 1, 8, WOOD[2]).rect(1, 2, 16, 10, WOOD[2]).rect(1, 2, 16, 2, WOOD[3]).rect(1, 11, 16, 1, WOOD[0]).rect(3, 5, 12, 1, '#4a3038').rect(3, 7, 9, 1, '#4a3038').rect(3, 9, 11, 1, '#4a3038'); });
   ART.trough = [0, 1].map(f => mk(34, 14, s => { s.rect(2, 5, 30, 7, WOOD[1]).rect(2, 5, 30, 2, WOOD[3]).rect(3, 7, 28, 2, f ? '#e2b84c' : '#3f2a28').rect(4, 11, 3, 2, WOOD[0]).rect(27, 11, 3, 2, WOOD[0]); if (f) for (let i = 0; i < 12; i++) s.px(4 + i * 2.2, 4 + i % 2 * 2, '#f7dd85'); }));
   ART.crate = mk(18, 18, s => s.rect(2, 4, 14, 13, WOOD[2]).rect(2, 4, 14, 2, WOOD[3]).rect(2, 9, 14, 1, WOOD[0]).rect(2, 13, 14, 1, WOOD[0]).rect(2, 4, 2, 13, WOOD[1]).rect(14, 4, 2, 13, WOOD[1]).ell(6, 4, 2.4, 2.4, ['#c0392f', '#ef6a50']).ell(11, 4, 2.4, 2.4, ['#d98a1c', '#ffd850']));
   ART.barrel = mk(16, 20, s => s.ell(8, 10, 6.5, 8.5, [WOOD[0], WOOD[1], WOOD[2]]).rect(2, 6, 12, 1, '#8c94a8').rect(2, 13, 12, 1, '#8c94a8').ell(8, 3.5, 5, 2, ['#4d9cc4', '#8fd6e6']));

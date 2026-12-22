@@ -271,7 +271,7 @@ const Co = (() => {
   const link = () => `${location.origin}${location.pathname}?join=${C.code}`;
   function lobby() {
     if (C.started || !C.on) return;
-    const list = el('div', { class: 'list' }, Object.entries(C.players).map(([pid, p]) => { const c = el('canvas', { class: 'mini', width: 18, height: 28 }); c.getContext('2d').drawImage(C.spritesFor(p.look)[0][0], 0, 0); return el('div', { class: 'who' }, c, el('b', {}, p.name), el('span', {}, +pid === 0 ? 'host' : +pid === C.me ? 'you' : 'ready')); }));
+    const list = el('div', { class: 'list' }, Object.entries(C.players).map(([pid, p]) => { const c = el('canvas', { class: 'mini', width: 18, height: 30 }); c.getContext('2d').drawImage(C.spritesFor(p.look)[0][0], 0, 0); return el('div', { class: 'who' }, c, el('b', {}, p.name), el('span', {}, +pid === 0 ? 'host' : +pid === C.me ? 'you' : 'ready')); }));
     const top = t => el('div', { class: 'head' }, el('h2', {}, t), btn('Leave', () => { C.leave(); UI.close(); toTitle(); }, 'alt'));
     if (C.host) {
       const copy = btn('Copy invite link', () => { navigator.clipboard?.writeText(link()).then(() => UI.toast('Link copied.', 1), () => UI.toast('Copy it by hand from the box above.')); });

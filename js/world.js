@@ -5,6 +5,8 @@ const riverX = y => 46.5 + 2 * Math.sin(y / 7);
 const FIELD = { x0: 3, y0: 10, x1: 42, y1: 31 };              // where you may till and build
 const PASTURE = { x0: 21, y0: 10, x1: 38, y1: 15 };           // where the animals roam
 const QUARRY = { x0: 53, y0: 3, x1: 67, y1: 6 };
+const CAVE_AT = [39, 2];                                       // the cave mouth, up and to the right of the barn
+const onCaveRoute = (x, y) => (x >= 36 && x <= 42 && y <= 4) || (x >= 40 && x <= 41 && y <= 17);
 
 const terrain = new Uint8Array(W * H);
 const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
@@ -23,6 +25,7 @@ const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
   const path = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (terrain[y * W + x] !== G_WATER) set(x, y, G_PATH); };
   path(11, 9, 12, 18); path(11, 18, 58, 19); path(13, 12, 20, 12); path(24, 19, 25, 45); path(60, 7, 61, 45); path(61, 26, 66, 27); path(55, 26, 61, 27); path(61, 35, 66, 36); path(26, 46, 37, 46); path(55, 13, 56, 15); path(63, 13, 64, 15);
   box(55, 14, 66, 21, G_STONE);
+  box(38, 3, 40, 4, G_GRAVEL); box(40, 4, 41, 17, G_GRAVEL);
   for (let x = 40; x <= 53; x++) for (let y = 18; y <= 19; y++) if (terrain[y * W + x] === G_WATER) set(x, y, G_WOOD);
   for (let x = 41; x <= 52; x++) if (terrain[46 * W + x] === G_WATER) set(x, 46, G_WOOD);
   box(36, 46, 37, 53, G_WOOD); box(34, 53, 39, 53, G_WOOD);
@@ -43,14 +46,30 @@ const BUILDINGS = [
   { id: 'workshop', x: 63, y: 34, w: 5, dy: 3, door: 65, owner: 'maren' },
   { id: 'hut', x: 29, y: 45, w: 4, dy: 2, door: 30, owner: 'tove' }
 ];
+// Wooden signs teach the controls where you need them. k is for a keyboard and mouse, m for a phone.
+const SIGNS = [
+  { x: 10, y: 9, t: 'Home', k: 'Move with W A S D or click where to go. 1 to 8 pick an item. Space or E uses it. Tab opens your bag.', m: 'Drag to move. Tap an item below to hold it. Tap things, or press the big button, to use them.' },
+  { x: 13, y: 11, t: 'Farming', k: 'Till grass with the hoe, hold seeds to plant, then water. Click a tile or press Space.', m: 'Till grass with the hoe, hold seeds to plant, then water. Tap the tile.' },
+  { x: 16, y: 10, t: 'Well and box', k: 'Click the well to refill your can. Put things in the box to sell them overnight.', m: 'Tap the well to refill your can. Put things in the box to sell them overnight.' },
+  { x: 19, y: 11, t: 'Animals', k: 'Click an animal to take what it has made, then click again to pet it.', m: 'Tap an animal to take what it has made, then tap again to pet it.' },
+  { x: 30, y: 24, t: 'Fishing', k: 'Hold the rod and click the water. Press when the float dips, then hold to raise the bar.', m: 'Hold the rod and tap the water. Tap when the float dips, then hold to raise the bar.' },
+  { x: 38, y: 4, t: 'The cave', k: 'Inside, press Space or left click to swing your sword. Sunniva sells swords.', m: 'Inside, tap or press the big button to swing your sword. Sunniva sells swords.' },
+  { x: 57, y: 7, t: 'Quarry', k: 'Hold the pickaxe and click a rock. Trees need the axe.', m: 'Hold the pickaxe and tap a rock. Trees need the axe.' },
+  { x: 54, y: 17, t: 'Village square', k: 'Click someone to talk or give a gift. Knock on a door to visit. J opens your journal.', m: 'Tap someone to talk or give a gift. Knock on a door to visit. The journal is in the menu.' }
+];
+const CAVE_SIGN = { x: 18, y: 27, t: 'Spiders ahead', k: 'Press Space or left click to swing your sword. Wait a moment between swings, and step aside when a spider crouches.', m: 'Tap or press the big button to swing your sword. Wait a moment between swings, and step aside when a spider crouches.' };
+const isSignTile = (x, y) => SIGNS.some(s => s.x === x && s.y === y);
 const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
 (function layProps() {
   const add = (t, x, y, solid = true, extra) => PROPS.push({ t, x, y, solid, ...extra });
-  add('bin', 15, 9); add('well', 17, 10); add('well2', 18, 10); add('cave', 60, 2, false); add('barrel', 68, 34);
+  add('bin', 15, 9); add('well', 17, 10); add('well2', 18, 10); add('cave', CAVE_AT[0], CAVE_AT[1], false); add('barrel', 68, 34);
   add('trough', 28, 10); add('trough2', 29, 10);
   for (let x = 20; x <= 39; x++) { add('fence', x, 16); if (x < 22 || x > 36 || (x > 27 && x < 30)) add('fence', x, 8); }
   for (let y = 9; y < 16; y++) { add('fence', 39, y); if (y !== 12) add('fence', 20, y); }
-  add('fountain', 60, 17); add('fountain2', 61, 17); add('board', 58, 14); add('board2', 59, 14);
+  add('fountain', 60, 17); for (const [x, y] of [[59, 16], [60, 16], [61, 16], [62, 16], [59, 17], [61, 17], [62, 17]]) add('fountain2', x, y);
+  add('stall', 56, 16, true, { v: 0 }); add('stall2', 57, 16); add('stall', 65, 17, true, { v: 1 }); add('stall2', 66, 17);
+  for (const [x, y] of [[55, 21], [56, 21], [59, 21], [62, 21], [65, 21], [66, 21], [66, 14], [62, 14]]) add('planter', x, y, true, { v: (x + y) % 3 });
+  for (const s of SIGNS) add('sign', s.x, s.y, false); add('board', 58, 14); add('board2', 59, 14);
   for (const [x, y] of [[14, 17], [27, 17], [40, 17], [54, 20], [54, 14], [67, 14], [67, 20], [59, 30], [62, 38], [23, 34], [35, 47], [8, 9], [51, 17]]) add('lamp', x, y);
   add('crate', 52, 13); add('crate', 58, 12); add('barrel', 52, 12); add('anvil', 62, 13); add('barrel', 61, 12); add('barrel', 28, 45); add('crate', 33, 45); add('barrel', 33, 46);
   add('bench', 63, 20); add('bench2', 64, 20); add('bench', 57, 20); add('bench2', 58, 20); add('boat', 41, 47); add('boat2', 42, 47);
@@ -63,18 +82,18 @@ function laySolids() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || x < 1 || y < 2 || x > W - 2) put(x, y);
   for (const b of BUILDINGS) { for (let y = b.y - b.dy + 1; y <= b.y; y++) for (let x = b.x; x < b.x + b.w; x++) put(x, y); }
   for (const p of PROPS) if (p.solid && !p.off) put(p.x, p.y);
-  for (let x = 58; x <= 63; x++) put(x, 2);
+  for (let x = CAVE_AT[0] - 2; x <= CAVE_AT[0] + 3; x++) put(x, CAVE_AT[1]);
 }
 laySolids();
 
 // Things that start on the map and change as you play: trees, rocks, weeds, forage and what you build.
-const BIG = { tree: 1, rock: 1, copper: 1, gem: 1, coal: 1, iron: 1, furnace: 1, log: 1, lantern: 1, jar: 1, fence: 1, sprinkler: 1 };
+const BIG = { shrub: 1, tree: 1, rock: 1, copper: 1, gem: 1, coal: 1, iron: 1, furnace: 1, log: 1, lantern: 1, jar: 1, fence: 1, sprinkler: 1 };
 function freshObjects() {
   const o = {}, r = rng(4242);
   const free = (x, y) => !o[x + ',' + y] && !LOCS.out.solid[y * W + x] && ground(x, y) === G_GRASS;
   const doorway = (x, y) => BUILDINGS.some(b => Math.abs(b.door - x) <= 2 && y > b.y && y <= b.y + 2);
   const nearPath = (x, y) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => { const g = ground(x + a, y + b); return g === G_PATH || g === G_STONE; });
-  const put = (x, y, v) => { if (free(x, y) && !doorway(x, y)) o[x + ',' + y] = v; };
+  const put = (x, y, v) => { if (free(x, y) && !doorway(x, y) && !onCaveRoute(x, y) && !isSignTile(x, y)) o[x + ',' + y] = v; };
   const tree = () => ({ t: 'tree', k: r() < .3 ? 'pine' : 'oak', v: r() * 6 | 0, hp: 6, g: 4 });
   for (let y = 2; y < 45; y++) for (let x = 1; x < W - 1; x++) {
     if (ground(x, y) !== G_GRASS) continue;
@@ -185,6 +204,18 @@ function paintGround(season) {
       else if (noise(x / 60, y / 60, 12) > .5) { const p = petals[r() * 3 | 0]; dot(x, y - 1, p, 3, 1); dot(x + 1, y - 2, p, 1, 3); dot(x + 1, y - 1, season === 3 ? '#cfe2ee' : '#f2a33a'); }
     } else if ((k === G_PATH || k === G_SAND) && r() < .22) { const l = k === G_SAND; dot(x, y, l ? '#fff8e2' : '#a89a94', 2, 1); dot(x, y + 1, l ? '#d2ab70' : '#7d6a62', 2, 1); }
     else if (k === G_WATER && y < 700 && !win && r() < .8 && kind[y * cw + Math.min(cw - 1, x + 6)] === G_GRASS) { for (let j = 0; j < 4; j++) dot(x + j * 2, y - 5 - j % 2 * 3, j % 2 ? '#3f8a5a' : '#5fa963', 1, 8 + j % 2 * 2); dot(x + 2, y - 9, '#8a5a35', 1, 3); }
+  }
+  { // the village square: a brick border, rings and spokes around the fountain
+    const cx = 61 * 16, cy = 17 * 16 + 6, brick = win ? ['#b9b2bd', '#d3ced8'] : ['#b9705a', '#d08a6c'], light = win ? '#eceaf0' : '#e6dccb', dark = win ? '#9c96a8' : '#857d90';
+    for (let y = 14 * 16; y < 22 * 16; y++) for (let x = 55 * 16; x < 67 * 16; x++) {
+      const e = Math.min(x - 55 * 16, 67 * 16 - 1 - x, y - 14 * 16, 22 * 16 - 1 - y), d = Math.hypot(x - cx, (y - cy) * 1.5), a = Math.atan2((y - cy) * 1.5, x - cx);
+      let col = null;
+      if (e < 8) col = e === 0 || e === 7 || ((x + y) % 8 === 0) ? dark : brick[(x >> 3) + (y >> 3) & 1];
+      else if (d < 66 && d > 38) col = d > 63 || d < 41 || Math.abs((a * 16 / Math.PI) % 1) < .08 ? dark : d > 52 ? brick[Math.floor(a * 16 / Math.PI) & 1] : light;
+      else if (d >= 66 && d < 92 && Math.abs(Math.sin(a * 4)) < .1 * (92 - d) / 26) col = light;
+      else if (d < 38) col = hash(x >> 2, y >> 2, 9) > .5 ? light : '#cfc4bb';
+      if (col) dot(x, y, col);
+    }
   }
   if (!win) for (const [x, y] of [[33, 23], [38, 25], [35, 26], [36, 22]]) { const X = x * 16 + 3, Y = y * 16 + 5; dot(X + 1, Y, '#3f8f5a', 9, 5); dot(X, Y + 1, '#3f8f5a', 11, 3); dot(X + 2, Y + 1, '#6cba62', 5, 2); dot(X + 6, Y + 2, '#4ba4c8', 5, 1); if (x % 2 && season < 2) { dot(X + 3, Y - 2, '#ffb3cf', 4, 3); dot(X + 4, Y - 3, '#ffe1ec', 2, 3); } }
   groundImg = c;

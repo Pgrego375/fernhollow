@@ -1,4 +1,4 @@
-// The cave behind the quarry: a new layout each day, ore, spiders and sword fighting.
+// The cave past the barn: a new layout each day, ore, spiders and sword fighting.
 const CAVE_W = 40, CAVE_H = 32, CAVE_DOOR = [20, 29];
 let caveImg = null, caveGlow = [], foes = [], shake = 0, hurtT = 0;
 const FOES = {
@@ -84,12 +84,13 @@ function paintCave(open) {
 }
 
 // ---------- fighting ----------
+const SWING_WAIT = .75;      // seconds between sword swings
 const SLASH = { t: 1, ang: 0, hit: null, cool: 0 };
 const swordHeld = () => { const h = held(); return h && item(h).k === 'sword' ? item(h) : null; };
 function slash(ax, ay) {
   const w = swordHeld(); if (!w || SLASH.cool > 0 || P.tool) return; let aim = null, best = 46;
   if (ax === undefined) { for (const f of foes) { const d = Math.hypot(f.x - P.x, f.y - P.y + 6); if (d < best + FOES[f.type].r) { best = d; aim = f; } } if (aim) { ax = aim.x; ay = aim.y; } else { ax = P.x + DIR[P.dir][0] * 20; ay = P.y - 6 + DIR[P.dir][1] * 20; } }
-  faceTo(ax, ay + 6); SLASH.t = 0; SLASH.cool = .36; SLASH.ang = Math.atan2(ay - (P.y - 7), ax - P.x); SLASH.hit = new Set(); Sound.play('slash');
+  faceTo(ax, ay + 6); SLASH.t = 0; SLASH.cool = SWING_WAIT; SLASH.ang = Math.atan2(ay - (P.y - 7), ax - P.x); SLASH.hit = new Set(); Sound.play('slash');
 }
 function foeLoot(type) {      // what the person who struck the last blow gets
   if (type === 'brood') { give('fang'); give('silk', 6); give('febar', 2); pay(400); UI.toast('The brood mother is beaten. You found 400 gold in her nest.', 1); Sound.play('goal'); shake = .5; }

@@ -1,7 +1,7 @@
 // Game data: items, crops, fish, recipes, people. Balance changes mostly happen here.
 const TILE = 16;
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
-const DAYS_PER_SEASON = 14;
+const DAYS_PER_SEASON = 30;
 const DAY_START = 6 * 60, DAY_END = 26 * 60;   // 6 AM to 2 AM, in game minutes
 const MIN_PER_SEC = 2;                         // game minutes per real second (one day is about 10 minutes)
 const BAG_SIZE = 24, HOTBAR = 8;
@@ -181,7 +181,7 @@ const PEOPLE = {
     look: { skin: '#8a5a3f', hair: '#e8e0d5', style: 'long', shirt: '#5a5f73', pants: '#2f3346', apron: '#a8643a' },
     likes: ['gem', 'copper', 'mushroom', 'omelette', 'sunflower'], hates: ['boot', 'egg'],
     gift: ['copper', 8],
-    lines: ['I work in bars, not ore. Build a furnace, feed it coal, and bring me what comes out.', 'The quarry fills back in overnight. I have stopped asking how.', 'There is iron in the cave behind the quarry. There are also spiders. Buy a sword first.', 'Watch a spider before you swing. It crouches, then it jumps.', 'A sprinkler is just a watering can that wakes up before you do.', 'Heat, hammer, water, repeat.'],
+    lines: ['I work in bars, not ore. Build a furnace, feed it coal, and bring me what comes out.', 'The quarry fills back in overnight. I have stopped asking how.', 'There is iron in the cave past your barn. There are also spiders. Buy a sword first.', 'Watch a spider before you swing. It crouches, then it jumps.', 'A sprinkler is just a watering can that wakes up before you do.', 'Heat, hammer, water, repeat.'],
     rain: 'Rain on a hot tin roof. Best sound there is.',
     warm: ['I made you a set of hinges. You do not need hinges. Take them anyway.', 'You swing a pick like you mean it now.']
   },
@@ -226,7 +226,7 @@ const GOALS = [
   { id: 'smelt', t: 'Smelt 3 metal bars', hint: 'Make a furnace from the Craft page and place it on your farm. Ore and coal come from the quarry.', at: s => s.stats.smelted, of: 3, pay: 200 },
   { id: 'tool', t: 'Upgrade a tool', hint: 'Take metal bars to Sunniva.', at: s => +Object.values(s.tools).some(l => l > 1), of: 1, pay: 200 },
   { id: 'sword', t: 'Get yourself a sword', hint: 'Sunniva sells a training sword.', at: s => +s.bag.concat(s.chest).some(b => b && b[0].startsWith('sword')), of: 1, pay: 100 },
-  { id: 'spiders', t: 'Defeat 8 cave spiders', hint: 'The cave is at the back of the quarry. Step aside when a spider crouches, then swing.', at: s => s.stats.spiders, of: 8, pay: 300 },
+  { id: 'spiders', t: 'Defeat 8 cave spiders', hint: 'Follow the gravel path up past your barn. Step aside when a spider crouches, then swing.', at: s => s.stats.spiders, of: 8, pay: 300 },
   { id: 'cook', t: 'Cook a meal at home', hint: 'Use the stove in your house.', at: s => s.stats.cooked, of: 1, pay: 150 },
   { id: 'friend', t: 'Reach 3 hearts with someone', hint: 'Talk every day and bring gifts they like.', at: s => Math.max(...Object.values(s.people).map(p => Math.floor(p.pts / 100))), of: 3, pay: 400 },
   { id: 'barn', t: 'Rebuild the barn', hint: 'Bring 80 wood, 40 stone and 800 gold to the barn door.', at: s => +!!s.built.barn, of: 1, pay: 500 },

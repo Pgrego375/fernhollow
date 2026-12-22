@@ -8,6 +8,7 @@ const Input = (() => {
   addEventListener('keydown', e => {
     Sound.start(); if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) { if (e.key === 'Escape') UI.close(); return; }
     if (e.key === 'Escape') { if (DECOR.on && !UI.isOpen) { stopDecor(); return; } if (UI.isOpen) { if (UI.view === 'ask' || !['letter'].includes(UI.view)) UI.close(); } else if (!title) UI.open('menu'); return; }
+    if (e.key === '*' && !title && !DECOR.on && !(Co.on && !Co.host)) { e.preventDefault(); if (UI.view === 'dev') UI.close(); else if (!UI.isOpen) UI.dev(); return; }
     if (DECOR.on) { if (e.key === 'Enter') stopDecor(); if (e.key === 'Delete' || e.key === 'Backspace') decorStore(); return; }
     if (busy()) { if (!title && UI.view === 'menu' && ['KeyB', 'KeyJ'].includes(e.code)) UI.close(); return; }
     if (e.code === 'Tab' || e.code === 'KeyB' || e.code === 'KeyI') { e.preventDefault(); UI.open('menu', 'bag'); return; }
@@ -44,7 +45,7 @@ const Input = (() => {
   const a = $('act'); a.addEventListener('pointerdown', e => { e.preventDefault(); if (paused) return; try { a.setPointerCapture(e.pointerId); } catch {} o.hold = true; act(); });
   for (const t of ['pointerup', 'pointercancel']) a.addEventListener(t, () => { o.hold = false; });
   a.addEventListener('click', e => { if (e.detail === 0 && !paused) act(); });
-  $('decorBtn').addEventListener('click', () => { if (!paused) startDecor(); }); $('menuBtn').addEventListener('click', () => { if (!paused) UI.open('menu'); }); $('goal').addEventListener('click', () => { if (!paused) UI.open('menu', 'journal'); });
+  $('decorBtn').addEventListener('click', () => { if (!paused) startDecor(); }); $('menuBtn').addEventListener('click', () => { if (!paused) UI.open('menu'); }); $('status').addEventListener('click', () => { if (!paused) UI.open('menu', 'cal'); }); $('goal').addEventListener('click', () => { if (!paused) UI.open('menu', 'journal'); });
   return o;
 })();
 
@@ -91,13 +92,13 @@ function titleButtons() {
   $('titleBtns').replaceChildren(...b);
 }
 function begin() {
-  title = false; setCrew(S.players || 1); if (S.loc === 'cave') { S.loc = 'out'; S.x = 60 * 16 + 8; S.y = 3 * 16 + 12; } rebuildHouse(); paused = false; $('title').hidden = true; $('hud').hidden = false; critters = []; spawnCritters(); spawnPeople(); fx = []; P.tool = null; P.path = null; FISHING = null; ART.icons = {}; P.sprites = personSprites(S.look); P.x = S.x; P.y = S.y; P.dir = S.dir; showSeason(); if (solidAt(Math.floor(P.x / 16), Math.floor((P.y - 1) / 16))) { P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; if (S.loc === 'out') { P.x = 11.5 * 16; P.y = 9.8 * 16; } } snapCamera(); UI.resetHud(); UI.hud(); if (cloudReady) { cloudReady(); cloudReady = null; } cloudSave = null; }
+  title = false; setCrew(S.players || 1); if (S.loc === 'cave') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } rebuildHouse(); paused = false; $('title').hidden = true; $('hud').hidden = false; critters = []; spawnCritters(); spawnPeople(); fx = []; P.tool = null; P.path = null; FISHING = null; ART.icons = {}; P.sprites = personSprites(S.look); P.x = S.x; P.y = S.y; P.dir = S.dir; showSeason(); if (solidAt(Math.floor(P.x / 16), Math.floor((P.y - 1) / 16))) { P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; if (S.loc === 'out') { P.x = 11.5 * 16; P.y = 9.8 * 16; } } snapCamera(); UI.resetHud(); UI.hud(); if (cloudReady) { cloudReady(); cloudReady = null; } cloudSave = null; }
 // A shared farm: a new one, or the one saved on this device. Both go through the lobby.
 function hostNew(o, players) {
   setCrew(players); S = newState(o); S.players = players; S.crew = {}; scatter(); newJob(); clearPlot(); furnishWing(); rebuildHouse(); S.energy = S.maxEnergy; Co.openLobby(S);
 }
 function clearPlot() { const b = BUILDINGS[0]; for (let y = b.y - b.dy + 1; y <= b.y; y++) for (let x = b.x; x < b.x + b.w; x++) { delete S.obj[K(x, y)]; delete S.soil[K(x, y)]; } }
-function hostSaved() { const s = Save.readShared(); if (!s?.v) return; setCrew(s.players); S = migrate(s); S.begun = 1; if (S.loc === 'cave') { S.loc = 'out'; S.x = 60 * 16 + 8; S.y = 3 * 16 + 12; } Co.openLobby(S); }
+function hostSaved() { const s = Save.readShared(); if (!s?.v) return; setCrew(s.players); S = migrate(s); S.begun = 1; if (S.loc === 'cave') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } Co.openLobby(S); }
 function startNew(o) {
   UI.fade(() => {
     // A farm from another device can turn up while this one is being created: ask before replacing it.
