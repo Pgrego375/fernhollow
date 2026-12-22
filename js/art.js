@@ -1,0 +1,460 @@
+// All pixel art is drawn by code. Sp is a tiny sprite builder; ART holds the finished canvases.
+const hash = (x, y = 0, z = 0) => {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+const noise = (x, y, z = 0) => {
+  const x0 = Math.floor(x), y0 = Math.floor(y); let u = x - x0, v = y - y0;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  const a = hash(x0, y0, z), b = hash(x0 + 1, y0, z), c = hash(x0, y0 + 1, z), d = hash(x0 + 1, y0 + 1, z);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+function rng(seed) { let s = seed | 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rgbCache = {};
+const rgb = c => rgbCache[c] ||= [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+const hex = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return hex(A.map((v, i) => v + (B[i] - v) * t)); };
+const INK = '#2a1f3d';
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+class Sp {
+  constructor(w, h) { this.w = w; this.h = h; this.d = new Array(w * h).fill(null); }
+  px(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.d[y * this.w + x] = c; return this; }
+  get(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? null : this.d[y * this.w + x]; }
+  rect(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.px(x + i, y + j, c); return this; }
+  dots(c, ...p) { for (let i = 0; i < p.length; i += 2) this.px(p[i], p[i + 1], c); return this; }
+  // Shaded ellipse. pal runs from dark to light, lit from the top left.
+  ell(cx, cy, rx, ry, pal) {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const u = (x + .5 - cx) / rx, v = (y + .5 - cy) / ry, q = u * u + v * v;
+      if (q > 1) continue;
+      const l = .5 - (u * .42 + v * .58) + (1 - q) * .12;
+      this.px(x, y, pal[Math.max(0, Math.min(pal.length - 1, Math.floor(l * pal.length)))]);
+    }
+    return this;
+  }
+  line(x0, y0, x1, y1, c) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++) this.px(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), c);
+    return this;
+  }
+  // Leafy mass made of overlapping lit spheres.
+  blob(circles, pal, seed = 1, rough = .16) {
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      let best = -1e9, lit = 0;
+      const wob = (hash(x >> 1, y >> 1, seed) - .5) * 1.6;
+      for (const [cx, cy, r] of circles) {
+        const u = (x + .5 - cx) / r, v = (y + .5 - cy) / r, q = u * u + v * v;
+        if (q > 1 + wob * .07) continue;
+        const z = Math.sqrt(Math.max(0, 1 - q)) * r - cy * .25;
+        if (z > best) { best = z; lit = .5 - (u * .3 + v * .52) + Math.sqrt(Math.max(0, 1 - q)) * .12; }
+      }
+      if (best === -1e9) continue;
+      lit += (hash(x >> 1, (y + (x >> 1)) >> 1, seed + 7) - .5) * rough * 2;
+      this.px(x, y, pal[Math.max(0, Math.min(pal.length - 1, Math.floor(lit * pal.length)))]);
+    }
+    return this;
+  }
+  // Outline tinted by the neighbouring colour, which reads softer than flat black.
+  outline(dark = INK, t = .68) {
+    const add = [];
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      if (this.get(x, y)) continue;
+      const n = this.get(x, y + 1) || this.get(x, y - 1) || this.get(x + 1, y) || this.get(x - 1, y);
+      if (n) add.push([x, y, mix(n, dark, t)]);
+    }
+    for (const [x, y, c] of add) this.px(x, y, c);
+    return this;
+  }
+  stamp(s, ox, oy) { for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.get(x, y)) this.px(x + ox, y + oy, s.get(x, y)); return this; }
+  flip() { const s = new Sp(this.w, this.h); for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) s.d[y * this.w + x] = this.d[y * this.w + this.w - 1 - x]; return s; }
+  canvas() {
+    const c = makeCanvas(this.w, this.h), g = c.getContext('2d'), im = g.createImageData(this.w, this.h);
+    this.d.forEach((v, i) => { if (v) { const q = rgb(v); im.data[i * 4] = q[0]; im.data[i * 4 + 1] = q[1]; im.data[i * 4 + 2] = q[2]; im.data[i * 4 + 3] = 255; } });
+    g.putImageData(im, 0, 0); return c;
+  }
+}
+
+const WOOD = ['#5a3829', '#7d5237', '#a06d45', '#c4915c'];
+const ROCK = ['#4f5266', '#74788a', '#9da1ae', '#c9ccd2'];
+const LEAF = ['#2c6b4a', '#43925a', '#6cba62', '#a9dc74'];
+const FOLIAGE = [
+  { oak: [['#2c6a52', '#3f9159', '#69b65c', '#a8da6c'], ['#a24b76', '#d36f98', '#ef9fbd', '#ffd6e2']], pine: ['#1f5350', '#2f7360', '#4b9569', '#7dba74'], bush: ['#2c6a52', '#3f9159', '#69b65c', '#a8da6c'] },
+  { oak: [['#1f5a4a', '#2f7f50', '#50a455', '#8dcc5f'], ['#2a6340', '#4a8d45', '#78b24c', '#b6d95f']], pine: ['#1a4c4a', '#286a58', '#428a60', '#70ae69'], bush: ['#1f5a4a', '#2f7f50', '#50a455', '#8dcc5f'] },
+  { oak: [['#8a3a32', '#c25a36', '#e68b3e', '#f8c25c'], ['#8f2f45', '#bd4148', '#e06a52', '#f7a56c'], ['#9a6a28', '#cc9434', '#eab944', '#fbe07a']], pine: ['#24504a', '#356e58', '#558a5c', '#8aac67'], bush: ['#7f4a32', '#b06c38', '#d69a48', '#f0c868'] },
+  { oak: [['#6d8ba3', '#9dbccd', '#d0e2ea', '#f8fcfd'], ['#7a8fae', '#a9bfd4', '#d6e3ee', '#fbfdff']], pine: ['#2f5a66', '#5f8b95', '#c3dae2', '#f8fcfd'], bush: ['#6d8ba3', '#9dbccd', '#d0e2ea', '#f8fcfd'] }
+];
+const GRASS = [
+  ['#67ab55', '#76ba5c', '#86c765', '#9dd673'], ['#549a4e', '#62a953', '#72b75b', '#8cc968'],
+  ['#ab9146', '#bca04c', '#ccb157', '#dcc56a'], ['#cfdfe9', '#dfebf1', '#edf5f8', '#ffffff']
+];
+
+function treeSprite(kind, pal, seed) {
+  const r = rng(seed * 97 + 5), s = new Sp(40, 54);
+  if (kind === 'pine') {
+    s.rect(18, 42, 5, 11, WOOD[1]).rect(18, 42, 2, 11, WOOD[2]).rect(22, 42, 1, 11, WOOD[0]);
+    for (let i = 0; i < 4; i++) {
+      const top = 2 + i * 10, hgt = 17, half = 7 + i * 3.1;
+      for (let y = 0; y < hgt; y++) {
+        const w = half * (y / hgt) + .8 + (y === hgt - 1 ? -1.5 : 0);
+        for (let x = -Math.ceil(w); x <= w; x++) {
+          const ragged = y > hgt - 4 && hash(x + 50, i, seed) > .62; if (ragged) continue;
+          let l = .72 - x / half * .28 - (y / hgt) * .35 + (hash((x + 60) >> 1, (y + i * 9) >> 1, seed) - .5) * .3;
+          if (y < 4 && i) l -= .3;
+          s.px(20 + x, top + y, pal[Math.max(0, Math.min(3, Math.floor(l * 4)))]);
+        }
+      }
+    }
+  } else {
+    s.rect(17, 36, 6, 17, WOOD[1]).rect(17, 36, 2, 17, WOOD[2]).rect(22, 36, 1, 17, WOOD[0]).dots(WOOD[1], 16, 52, 23, 52, 15, 52, 24, 52).dots(WOOD[0], 20, 42, 20, 46, 19, 49);
+    const c = [[20, 21, 13]];
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r() * .6; c.push([20 + Math.cos(a) * (9 + r() * 2), 21 + Math.sin(a) * (8 + r() * 2.5), 7 + r() * 2]); }
+    s.blob(c, pal, seed, .2);
+  }
+  return s.outline().canvas();
+}
+
+function personSprites(L) {
+  const skin = L.skin, skinD = mix(skin, '#8a3f4a', .3), hair = L.hair, hairL = mix(hair, '#ffe8c8', .28), hairD = mix(hair, INK, .35);
+  const sh = L.shirt, shD = mix(sh, INK, .28), shL = mix(sh, '#ffffff', .22), pa = L.pants, paD = mix(pa, INK, .3), shoe = '#4a3038';
+  const frame = (dir, f) => {
+    const s = new Sp(18, 28), lift = f === 1 || f === 3, b = lift ? 1 : 0, sm = L.small ? 3 : 0, o = 2 + sm - b + b;
+    const top = o + (lift ? -1 : 0);
+    // legs
+    const ly = 20, lh = 6;
+    if (dir === 2) {
+      if (!lift) s.rect(6, ly, 5, lh, pa).rect(6, ly, 2, lh, paD).rect(6, 25, 6, 2, shoe);
+      else { const a = f === 1 ? 1 : -1; s.rect(7 - 2 * a, ly, 3, lh - 1, paD).rect(7 - 2 * a, 24, 4, 2, shoe).rect(7 + a, ly, 3, lh, pa).rect(7 + a, 25, 4, 2, shoe); }
+    } else {
+      const l = f === 1 ? 2 : 0, r = f === 3 ? 2 : 0;
+      s.rect(5, ly, 3, lh - l, pa).rect(5, 25 - l, 3, 2, shoe).rect(10, ly, 3, lh - r, pa).rect(10, 25 - r, 3, 2, shoe).rect(8, ly, 2, 2, paD);
+      s.rect(7, ly, 1, lh - l - 1, paD).rect(12, ly, 1, lh - r - 1, paD);
+    }
+    // body
+    const by = top + 11, bh = 20 - by + 1;
+    if (dir === 2) {
+      s.rect(5, by, 7, bh, sh).rect(5, by, 2, bh, shD).rect(9, by, 2, 1, shL);
+      const sw = f === 1 ? 2 : f === 3 ? -2 : 0;
+      s.rect(7 + (sw > 0 ? 1 : sw < 0 ? -1 : 0), by + 1, 3, 3, shD).rect(7 + sw, by + 4, 3, 2, skin);
+      if (L.apron) s.rect(10, by + 2, 2, bh - 2, L.apron);
+    } else {
+      s.rect(4, by, 10, bh, sh).rect(12, by, 2, bh, shD).rect(5, by, 4, 1, shL);
+      const la = f === 1 ? -1 : 0, ra = f === 3 ? -1 : 0;
+      s.rect(3, by + 1, 2, 4 + la, shL).rect(3, by + 5 + la, 2, 2, skin).rect(13, by + 1, 2, 4 + ra, shD).rect(13, by + 5 + ra, 2, 2, skinD);
+      if (L.apron && dir === 0) s.rect(6, by + 2, 6, bh - 1, L.apron).rect(7, by, 1, 2, L.apron).rect(10, by, 1, 2, L.apron);
+      if (dir === 0 && !L.apron) s.rect(8, by, 2, 1, skin);
+    }
+    // head
+    const hy = top + 1;
+    s.rect(4, hy, 10, 10, skin).rect(3, hy + 2, 12, 6, skin);
+    if (dir === 0) {
+      s.rect(5, hy + 9, 8, 1, skinD);
+      s.rect(6, hy + 5, 1, 2, INK).rect(11, hy + 5, 1, 2, INK).dots('#f0948c', 5, hy + 7, 12, hy + 7).dots(skinD, 8, hy + 8, 9, hy + 8);
+      if (L.beard) s.rect(4, hy + 7, 10, 3, hair).rect(3, hy + 5, 1, 3, hair).rect(14, hy + 5, 1, 3, hair).rect(8, hy + 7, 2, 1, skinD);
+      s.rect(4, hy - 1, 10, 3, hair).rect(3, hy, 12, 2, hair).rect(3, hy + 2, 2, 3, hair).rect(13, hy + 2, 2, 3, hairD).rect(6, hy, 4, 1, hairL);
+      s.dots(hair, 5, hy + 2, 6, hy + 2, 7, hy + 2, 8, hy + 2, 5, hy + 3, 12, hy + 2);
+    } else if (dir === 1) {
+      s.rect(4, hy - 1, 10, 9, hair).rect(3, hy, 12, 7, hair).rect(5, hy, 5, 1, hairL).rect(12, hy + 1, 3, 6, hairD).rect(5, hy + 8, 8, 1, hairD);
+    } else {
+      s.rect(12, hy + 5, 1, 2, INK).px(13, hy + 7, '#f0948c').px(15, hy + 6, skin).rect(6, hy + 9, 7, 1, skinD);
+      if (L.beard) s.rect(8, hy + 7, 7, 3, hair);
+      s.rect(4, hy - 1, 10, 3, hair).rect(3, hy, 11, 2, hair).rect(3, hy + 2, 5, 5, hair).rect(3, hy + 3, 2, 4, hairD).rect(6, hy, 5, 1, hairL).dots(hair, 12, hy + 2, 13, hy + 2, 8, hy + 2, 8, hy + 3);
+    }
+    // hairstyles
+    const st = L.style;
+    if (st === 'long') {
+      if (dir === 0) s.rect(3, hy + 4, 1, 8, hair).rect(2, hy + 3, 1, 8, hair).rect(14, hy + 4, 1, 8, hairD).rect(15, hy + 3, 1, 8, hairD);
+      if (dir === 1) s.rect(3, hy + 6, 12, 7, hair).rect(12, hy + 6, 3, 7, hairD).rect(6, hy + 7, 1, 5, hairL);
+      if (dir === 2) s.rect(2, hy + 4, 5, 8, hair).rect(2, hy + 5, 2, 7, hairD);
+    } else if (st === 'bun') {
+      if (dir === 2) s.ell(3, hy, 3, 3, [hairD, hair, hairL]); else s.ell(9, hy - 1.5, 3.5, 3, [hairD, hair, hairL]);
+    } else if (st === 'messy') s.dots(hair, 4, hy - 2, 7, hy - 2, 8, hy - 2, 11, hy - 2, 13, hy - 2, 2, hy + 1, 15, hy + 1);
+    if (L.hat === 'straw') {
+      const a = '#e9c46a', d = '#c4963f', li = '#f9e3a0';
+      s.rect(1, hy + 1, 16, 2, a).rect(1, hy + 2, 16, 1, d).rect(4, hy - 3, 10, 4, a).rect(5, hy - 4, 7, 1, li).rect(5, hy - 3, 3, 2, li).rect(4, hy, 10, 1, L.hatc || '#c8553d');
+    } else if (L.hat === 'cap') {
+      const a = L.hatc || '#c8553d', d = mix(a, INK, .3), li = mix(a, '#ffffff', .3);
+      s.rect(4, hy - 2, 10, 4, a).rect(3, hy, 12, 2, a).rect(5, hy - 2, 4, 1, li);
+      if (dir === 0) s.rect(4, hy + 2, 10, 1, d); if (dir === 2) s.rect(11, hy + 1, 6, 1, d);
+    }
+    return s.outline();
+  };
+  const out = [[], [], [], []];
+  for (let f = 0; f < 4; f++) { for (let d = 0; d < 3; d++) out[d].push(frame(d, f).canvas()); out[3].push(frame(2, f).flip().canvas()); }
+  return out;   // out[direction][frame]; directions: 0 down, 1 up, 2 right, 3 left
+}
+
+function animalSprites() {
+  const both = fn => { const a = [fn(0), fn(1)].map(s => s.outline()); return [a.map(s => s.canvas()), a.map(s => s.flip().canvas())]; };
+  const A = {};
+  A.chicken = both(f => {
+    const s = new Sp(18, 17), w = ['#c9b8a8', '#efe3d2', '#fffaf0'];
+    s.ell(8, 9.5, 5.5, 4, w).rect(1, 5, 3, 4, w[1]).px(1, 4, w[2]).ell(12.5, 6, 2.8, 3, w).rect(11, 1, 3, 2, '#e14b4b').px(12, 0, '#e14b4b');
+    s.rect(15, 6, 2, 1, '#f2a33a').px(14, 8, '#e14b4b').px(13, 5, INK).rect(5, 9, 5, 2, w[0]);
+    return f ? s.rect(6, 13, 1, 3, '#e08a30').rect(10, 13, 1, 2, '#e08a30') : s.rect(7, 13, 1, 2, '#e08a30').rect(9, 13, 1, 3, '#e08a30');
+  });
+  A.cow = both(f => {
+    const s = new Sp(32, 25), w = ['#cbbdb4', '#f1e7dc', '#fffaf2'], b = '#6b4438';
+    for (const [x, d] of [[6, 0], [10, 1], [18, 1], [22, 0]]) s.rect(x, 17, 3, d === f ? 6 : 5, d ? w[0] : w[1]).rect(x, d === f ? 22 : 21, 3, 1, '#4a3038');
+    s.ell(14, 12, 11, 6.8, w).rect(1, 9, 1, 8, b).px(1, 17, INK);
+    s.ell(9, 9.5, 4, 3, [b, b, '#87594a']).ell(17, 13, 3.5, 3, [b, b, '#87594a']).rect(12, 18, 5, 1, '#f0a5a0');
+    s.ell(26, 9, 4.2, 4.6, w).rect(23, 4, 2, 2, b).rect(28, 4, 2, 2, b).rect(25, 3, 1, 2, '#e8d5a8').rect(27, 3, 1, 2, '#e8d5a8');
+    return s.rect(25, 11, 6, 3, '#f0a5a0').dots('#b0605f', 27, 12, 29, 12).px(27, 8, INK).px(24, 8, b).px(24, 7, b);
+  });
+  A.sheep = both(f => {
+    const s = new Sp(28, 22), w = ['#c3b9c4', '#e6dfe2', '#fffdf8'], b = '#4d4152';
+    for (const [x, d] of [[7, 0], [10, 1], [16, 1], [19, 0]]) s.rect(x, 15, 2, d === f ? 5 : 4, b);
+    s.blob([[8, 10, 5.5], [13, 8, 6], [18, 10, 5.5], [13, 12, 6], [8, 13, 4], [18, 13, 4]], w, 3, .1);
+    return s.ell(23, 9, 3, 4, [b, '#65566c']).rect(20, 7, 2, 2, b).ell(21.5, 5, 3, 2.2, w).px(24, 8, '#ffffff').px(24, 9, INK);
+  });
+  A.cat = both(f => {
+    const s = new Sp(20, 16), o = ['#b0602c', '#e08b3c', '#f7b45e'], w = '#fff3de';
+    s.ell(8, 9.5, 5.5, 3.5, o).ell(14, 7, 3.6, 3.4, o).rect(11, 2, 2, 3, o[1]).rect(15, 2, 2, 3, o[1]).px(14, 6, INK).px(16, 6, INK).rect(14, 8, 3, 1, w).px(15, 7, '#f08a8a');
+    s.rect(1, f ? 3 : 4, 2, 5, o[1]).rect(2, 8, 2, 2, o[1]).px(1, f ? 2 : 3, w).dots(o[0], 6, 7, 8, 7, 10, 8);
+    for (const [x, d] of [[4, 0], [6, 1], [10, 1], [12, 0]]) s.rect(x, 12, 1, d === f ? 3 : 2, d ? o[0] : o[1]);
+    return s;
+  });
+  return A;
+}
+
+let houseArt = null;
+function buildingSprite(o) {
+  const { w, h, wall, roof, wallH = 30, snow } = o, s = new Sp(w, h), wy = h - wallH, r = rng(w * 7 + h);
+  s.rect(4, wy, w - 8, wallH, wall[1]);
+  for (let y = wy + 4; y < h; y += 5) { s.rect(4, y, w - 8, 1, wall[0]); s.rect(4, y + 1, w - 8, 1, wall[2]); }
+  s.rect(4, wy, w - 8, 5, wall[0]).rect(4, wy, 3, wallH, WOOD[2]).rect(w - 7, wy, 3, wallH, WOOD[1]).rect(6, wy, 1, wallH, WOOD[0]);
+  for (let x = 4; x < w - 4; x += 6) s.rect(x, h - 4, 5, 4, ROCK[1 + (r() * 2 | 0)]).rect(x + 5, h - 4, 1, 4, ROCK[0]);
+  s.rect(4, h - 5, w - 8, 1, ROCK[0]);
+  if (o.chimney) { const cx = w - 24; s.rect(cx, 0, 9, 16, ROCK[1]).rect(cx, 0, 3, 16, ROCK[2]).rect(cx - 1, 0, 11, 3, ROCK[2]).rect(cx + 7, 3, 2, 13, ROCK[0]).dots(ROCK[0], cx + 2, 6, cx + 4, 9, cx + 1, 11); if (snow) s.rect(cx - 1, 0, 11, 2, '#f8fcfd'); }
+  const ry = 6, rh = wy + 4 - ry;
+  for (let y = 0; y < rh; y++) {
+    const inset = Math.max(0, Math.round(9 * (1 - y / rh))), row = Math.floor(y / 5), k = y % 5;
+    for (let x = inset; x < w - inset; x++) {
+      const n = hash((x + row % 2 * 4) >> 3, row, w); let l = 1 + (n > .7) + (y < rh * .35) - (y > rh * .8 && n < .4);
+      if (k === 4) l = 0; else if ((x + row % 2 * 4) % 8 === 0) l = 0; else if (k === 0) l = Math.min(3, l + 1);
+      let c = roof[Math.max(0, Math.min(3, l))];
+      if (snow && y < rh * .62 + noise(x / 6, 3, w) * 9) c = k === 4 ? '#d6e5ed' : '#f4fafc';
+      s.px(x, ry + y, c);
+    }
+  }
+  s.rect(0, wy + 3, w, 2, roof[0]).rect(9, ry - 1, w - 18, 2, snow ? '#ffffff' : roof[3]);
+  s.rect(4, wy + 5, w - 8, 2, mix(wall[0], INK, .35));
+  const dx = o.doorX ?? (w >> 1) - 7, dc = o.door || ['#7a3f3a', '#a85a48', '#c97a5a'];
+  if (o.wide) { s.rect(dx - 8, h - 23, 30, 23, WOOD[0]).rect(dx - 6, h - 21, 13, 21, dc[1]).rect(dx + 7, h - 21, 13, 21, dc[1]); for (const q of [dx - 6, dx + 7]) { s.line(q, h - 21, q + 12, h - 2, WOOD[3]).line(q + 12, h - 21, q, h - 2, WOOD[3]).rect(q, h - 21, 13, 1, WOOD[3]).rect(q, h - 11, 13, 1, WOOD[3]); } }
+  else { s.rect(dx - 1, h - 22, 16, 22, WOOD[0]).rect(dx + 1, h - 20, 12, 20, dc[1]).rect(dx + 1, h - 20, 12, 1, dc[2]).rect(dx + 4, h - 20, 1, 20, dc[0]).rect(dx + 8, h - 20, 1, 20, dc[0]).rect(dx + 10, h - 11, 2, 2, '#ffd86a').rect(dx - 1, h - 1, 16, 1, ROCK[2]); }
+  const wins = [];
+  for (const x of o.windows || []) {
+    const y = wy + 10; wins.push([x + 2, y + 2]);
+    s.rect(x, y, 14, 13, WOOD[0]).rect(x + 1, y + 1, 12, 10, '#fff3dc').rect(x + 2, y + 2, 10, 8, '#6fa8c9').line(x + 3, y + 7, x + 7, y + 3, '#c9ecf5').line(x + 4, y + 7, x + 8, y + 3, '#a4d4e6').rect(x + 6, y + 2, 1, 8, '#fff3dc').rect(x + 2, y + 5, 10, 1, '#fff3dc');
+    if (o.flowers && !snow) { s.rect(x - 1, y + 11, 16, 3, WOOD[2]); for (let i = 0; i < 7; i++) s.px(x + i * 2 + 1, y + 10 - (i % 2), i % 2 ? ['#ff8a80', '#ffd86a', '#fff'.padEnd(7, 'f')][i % 3] : LEAF[1]).px(x + i * 2, y + 10, LEAF[2]); }
+  }
+  if (o.sign) { const sx = dx - 3; s.rect(sx, h - 43, 20, 20, o.sign).rect(sx + 1, h - 42, 18, 18, '#fdf4e0'); }
+  if (o.broken) {
+    for (let i = 0; i < 5; i++) { const x = 8 + r() * (w - 28) | 0, y = 12 + r() * (rh - 14) | 0; s.rect(x, y, 6 + r() * 7 | 0, 5, '#3a2a3a').rect(x + 1, y + 1, 4, 3, '#241a2c'); }
+    s.line(dx - 3, h - 18, dx + 17, h - 5, WOOD[3]).line(dx - 3, h - 17, dx + 17, h - 4, WOOD[2]).line(dx - 3, h - 5, dx + 17, h - 18, WOOD[3]).line(dx - 3, h - 4, dx + 17, h - 17, WOOD[2]);
+  }
+  s.outline();
+  const img = s.canvas(); if (o.sign) img.getContext('2d').drawImage(itemSprite(o.icon), dx - 2, h - 42); return { img, wins };
+}
+
+function cropSprite(id, stage) {   // stage 0 to 4, 4 is ripe. 16 x 28, soil line near the bottom
+  const c = CROPS[id], s = new Sp(18, 28), P = c.pal, G = LEAF, by = 25;
+  if (stage === 0) { return s.dots('#f3dfae', 5, 21, 11, 20, 8, 23, 13, 23).dots('#c9a86a', 5, 22, 11, 21, 8, 24, 13, 24).canvas(); }
+  if (stage === 1) { s.rect(8, 20, 1, 5, G[1]).dots(G[2], 7, 20, 6, 19, 9, 19, 10, 18).dots(G[3], 6, 18, 10, 17); return s.outline(INK, .5).canvas(); }
+  if (c.look === 'root') {
+    const n = stage === 2 ? 5 : 8;
+    if (stage === 4) s.ell(9, 22.5, 4.2, 3.4, P);
+    for (const [dx, k] of [[-4, 1], [4, 1], [-2, 2], [2, 0], [0, 2]]) { const t = stage === 4 ? 20 : 24; s.line(9, t, 9 + dx * n / 6, t - n + Math.abs(dx) * .6, G[k]).line(10, t, 10 + dx * n / 6, t - n + 1 + Math.abs(dx) * .6, G[k + 1]); }
+  } else if (c.look === 'bush') {
+    const r = stage === 2 ? 4 : 5.5; s.blob([[9 - r * .6, by - r + 1, r], [9 + r * .6, by - r + 1, r], [9, by - r * 1.3, r]], G, 4, .12);
+    if (stage === 3) s.dots('#ffffff', 5, 19, 12, 18, 9, 21);
+    if (stage === 4) for (const [x, y] of [[4, 19], [11, 17], [8, 21], [13, 21], [7, 16]]) s.rect(x, y, 2, 2, P[1]).px(x, y, P[3]).px(x + 1, y + 1, P[0]);
+  } else if (c.look === 'vine') {
+    s.rect(8, 6, 2, 20, WOOD[2]).rect(9, 6, 1, 20, WOOD[1]);
+    const t = stage === 2 ? 17 : stage === 3 ? 12 : 9;
+    for (let y = 24; y > t; y -= 4) s.blob([[6, y, 3.6], [12, y - 1, 3.6]], G, y, .12);
+    if (stage === 4) for (const [x, y] of [[3, 19], [12, 20], [11, 13], [4, 12]]) s.ell(x + 1.5, y + 1.5, 2, 2, P);
+  } else if (c.look === 'stalk') {
+    const t = stage === 2 ? 15 : stage === 3 ? 8 : 3;
+    s.rect(8, t, 2, 26 - t, G[1]).rect(8, t, 1, 26 - t, G[2]);
+    for (let y = 22, k = 0; y > t + 2; y -= 4, k++) { const d = k % 2 ? 1 : -1; s.line(9, y, 9 + d * 5, y - 4, G[2]).line(9, y + 1, 9 + d * 6, y - 2, G[1]).px(9 + d * 6, y - 1, G[1]); }
+    if (stage === 4) { s.ell(12.5, 13, 2, 4, P).ell(5.5, 17, 2, 3.6, P).dots('#f7e3a0', 8, 2, 9, 1, 10, 2, 7, 1); }
+  } else if (c.look === 'flower') {
+    const t = stage === 2 ? 16 : stage === 3 ? 10 : 8;
+    s.rect(8, t, 2, 26 - t, G[1]).ell(5.5, 21, 3, 1.8, G).ell(12.5, 19, 3, 1.8, G);
+    if (stage === 3) s.ell(9, 9, 3, 3, G); if (stage === 4) s.ell(9, 8, 6.2, 6.2, P).ell(9, 8, 3, 3, ['#4a2a24', '#6d4030', '#8a5a3a']);
+  } else if (c.look === 'gourd') {
+    s.blob([[5, 22, 3.6], [13, 22, 3.6], [9, 20, 3.8]], G, 9, .12);
+    if (stage === 4) { s.ell(5.5, 20, 3.8, 4.6, P).ell(12.5, 20, 3.8, 4.6, P).ell(9, 20, 3.8, 5.2, P).rect(8, 13, 2, 3, G[0]).px(10, 13, G[1]); }
+  } else if (c.look === 'leaf') {
+    const r = stage === 2 ? 3 : stage === 3 ? 4.5 : 5.5; s.blob([[9 - r * .7, 22 - r * .4, r], [9 + r * .7, 22 - r * .4, r], [9, 20 - r * .8, r]], P, 6, .3);
+  }
+  return s.outline(INK, .6).canvas();
+}
+
+function itemSprite(id) {
+  const s = new Sp(18, 18), W = WOOD;
+  const metal = l => [['#6d6f7e', '#9b9dab', '#d5d7dd'], ['#96532f', '#cf7f45', '#f7bb80'], ['#4a7f95', '#7cc0cc', '#d2f5f0']][(l || 1) - 1];
+  const handle = () => s.line(4, 14, 12, 6, W[2]).line(4, 15, 13, 6, W[1]);
+  if (id.startsWith('jam:')) { const P = CROPS[id.slice(4)].pal; return s.rect(4, 6, 10, 10, P[1]).rect(4, 6, 2, 10, P[2]).rect(12, 6, 2, 10, P[0]).rect(5, 9, 7, 4, '#fff3dc').rect(7, 10, 3, 2, P[2]).rect(4, 3, 10, 3, '#e9c46a').rect(4, 3, 10, 1, '#fbe7a8').outline().canvas(); }
+  if (id.startsWith('seed_')) { const P = CROPS[id.slice(5)].pal; return s.rect(4, 3, 10, 13, '#f3e2bf').rect(12, 3, 2, 13, '#d3b98a').rect(4, 3, 10, 2, '#fff6e0').rect(4, 5, 10, 1, '#c9a870').ell(9, 10.5, 3.2, 3.2, P).rect(9, 6, 1, 2, LEAF[1]).px(10, 6, LEAF[2]).outline().canvas(); }
+  if (FISH[id]) {
+    const f = FISH[id], P = f.pal;
+    if (f.squid) { s.ell(9, 6, 4, 5, P).rect(4, 4, 10, 2, P[2]); for (let i = 0; i < 5; i++) s.rect(5 + i * 2, 10, 1, 4 + i % 2 * 2, P[1]); return s.px(7, 9, INK).px(11, 9, INK).outline().canvas(); }
+    const rx = f.long ? 6.5 : 5.5, ry = f.tall ? 4.6 : f.long ? 2.8 : 3.6, Q = [P[3], P[2], P[1], P[0]].reverse();
+    s.ell(7.5, 9, rx, ry, Q);
+    for (let i = 0; i < 4; i++) s.rect(12 + i, 9 - i, 1, 1 + i * 2, P[1]); s.rect(15, 6, 1, 2, P[0]);
+    s.rect(6, 9 - ry - 1 | 0, 4, 1, P[0]).rect(7, 9 + ry | 0, 3, 1, P[1]);
+    if (f.stripe) for (const x of [6, 9, 11]) s.rect(x, 7, 1, 3, f.stripe); if (f.spots) s.dots(f.spots, 6, 7, 8, 8, 10, 7, 9, 10, 7, 10);
+    return s.rect(3, 7, 2, 2, '#ffffff').px(3, 8, INK).outline().canvas();
+  }
+  if (CROPS[id]) {
+    const c = CROPS[id], P = c.pal;
+    const top = (x = 9, y = 5) => s.line(x, y, x - 3, y - 4, LEAF[1]).line(x, y, x + 3, y - 4, LEAF[2]).line(x, y, x, y - 4, LEAF[3]);
+    if (id === 'potato') s.ell(9, 9, 6.5, 5, P).dots(P[0], 6, 8, 10, 10, 12, 7);
+    else if (id === 'radish' || id === 'beet') { s.ell(9, 10, 5, 4.8, P).rect(8, 14, 2, 2, P[1]).px(8, 16, P[2]); top(); }
+    else if (id === 'strawberry') { s.ell(9, 8.5, 5, 4.5, P).ell(9, 11.5, 3, 4, P).dots('#ffe08a', 7, 8, 10, 7, 9, 10, 12, 9, 8, 12, 6, 10).rect(6, 3, 6, 2, LEAF[2]).dots(LEAF[1], 5, 5, 9, 5, 12, 5, 9, 2); }
+    else if (id === 'tomato') s.ell(9, 10, 6, 5.4, P).rect(7, 4, 4, 1, LEAF[2]).dots(LEAF[1], 6, 5, 9, 5, 11, 5, 9, 3);
+    else if (id === 'corn') { s.ell(9, 8, 3.4, 7, P); for (let y = 3; y < 14; y += 2) s.dots(P[0], 8, y, 10, y); s.line(4, 8, 7, 15, LEAF[2]).line(5, 8, 8, 15, LEAF[1]).line(14, 8, 11, 15, LEAF[1]).line(13, 9, 10, 15, LEAF[2]); }
+    else if (id === 'blueberry') { s.ell(6, 11, 3.6, 3.6, P).ell(12, 11, 3.6, 3.6, P).ell(9, 7, 3.6, 3.6, P).dots(P[0], 9, 6, 6, 10, 12, 10).rect(9, 2, 3, 2, LEAF[2]); }
+    else if (id === 'grape') { for (const [x, y] of [[5, 7], [9, 7], [13, 7], [7, 10], [11, 10], [9, 13]]) s.ell(x, y, 2.6, 2.6, P); s.rect(8, 2, 2, 3, WOOD[1]).rect(10, 2, 3, 2, LEAF[2]); }
+    else if (id === 'sunflower') s.rect(8, 11, 2, 6, LEAF[1]).ell(9, 8, 6.6, 6.6, P).ell(9, 8, 3.2, 3.2, ['#4a2a24', '#6d4030', '#8a5a3a']);
+    else if (id === 'pumpkin') s.ell(5, 10.5, 3.8, 4.8, P).ell(13, 10.5, 3.8, 4.8, P).ell(9, 10.5, 4, 5.6, P).rect(8, 2, 2, 4, LEAF[0]).px(10, 2, LEAF[1]);
+    else if (id === 'kale') s.blob([[6, 7, 4], [12, 7, 4], [9, 5, 4], [9, 10, 4]], P, 2, .35).rect(8, 11, 2, 6, '#d9efc4');
+    return s.outline().canvas();
+  }
+  if (id.startsWith('sword')) {
+    const l = +id[5], B = [['#8a7a6a', '#b5a48e', '#ddd0b8'], ['#96532f', '#cf7f45', '#f7bb80'], ['#7a8a9e', '#b4c4d4', '#f0f8ff'], ['#5a3f8a', '#a07ad8', '#e8d4ff']][l - 1];
+    s.line(6, 11, 14, 3, B[1]).line(6, 10, 13, 3, B[2]).line(7, 11, 15, 3, B[0]).px(15, 2, B[2]).px(14, 2, B[2]);
+    s.line(3, 9, 8, 14, l === 4 ? '#e8486a' : '#d9a03c').line(4, 9, 8, 13, l === 4 ? '#ff9ab0' : '#ffd86a').line(2, 15, 5, 12, W[1]).line(3, 15, 5, 13, W[2]).px(2, 16, l === 4 ? '#7ce0de' : '#d9a03c').px(1, 15, '#d9a03c'); if (l === 4) s.px(10, 6, '#7ce0de').px(12, 4, '#7ce0de');
+    return s.outline().canvas();
+  }
+  const m = metal(typeof S !== 'undefined' && S ? S.tools[id] : 1);
+  switch (id) {
+    case 'hoe': handle(); s.rect(10, 3, 5, 2, m[1]).rect(10, 3, 5, 1, m[2]).rect(9, 4, 2, 4, m[1]).px(9, 8, m[0]); break;
+    case 'axe': handle(); s.rect(8, 3, 6, 4, '#c8433a').rect(8, 3, 6, 1, '#ee7a62').rect(13, 7, 2, 1, '#8f2c33').rect(6, 2, 2, 8, m[1]).rect(5, 1, 1, 10, m[2]).rect(4, 3, 1, 6, m[2]).rect(8, 7, 2, 2, m[0]); break;
+    case 'pick': handle(); s.line(6, 3, 12, 4, m[2]).line(12, 4, 15, 11, m[1]).line(7, 4, 12, 5, m[1]).line(11, 5, 14, 11, m[0]); break;
+    case 'can': s.rect(5, 7, 8, 8, m[1]).rect(5, 7, 2, 8, m[2]).rect(11, 7, 2, 8, m[0]).rect(4, 6, 10, 1, m[2]).line(13, 12, 16, 7, m[1]).rect(15, 6, 2, 2, m[2]).line(6, 5, 9, 2, m[0]).line(9, 2, 12, 5, m[0]).rect(6, 7, 6, 1, '#6fc3e8'); break;
+    case 'rod': s.line(3, 15, 14, 3, W[2]).line(3, 16, 6, 13, W[0]).rect(5, 11, 3, 3, m[1]).rect(14, 3, 1, 8, '#ffffff').rect(13, 11, 3, 2, '#e8554d').rect(13, 13, 3, 1, '#ffffff'); break;
+    case 'wood': s.rect(2, 9, 13, 5, W[1]).rect(2, 9, 13, 2, W[2]).ell(14, 11.5, 2.5, 2.8, [W[3], '#e3bd85']).rect(4, 4, 11, 5, W[1]).rect(4, 4, 11, 2, W[3]).ell(14, 6.5, 2.5, 2.8, [W[3], '#e3bd85']).px(14, 6, W[1]).px(14, 11, W[1]); break;
+    case 'stone': s.ell(9, 10, 6.5, 5, ROCK).dots(ROCK[0], 7, 9, 8, 10, 11, 12); break;
+    case 'copper': s.ell(9, 10, 6.5, 5, ROCK).ell(6, 9, 2, 1.8, ['#a8562c', '#ef9a55', '#ffd0a0']).ell(11, 11, 2.4, 1.8, ['#a8562c', '#ef9a55', '#ffd0a0']).ell(10, 7, 1.5, 1.2, ['#ef9a55', '#ffd0a0']); break;
+    case 'iron': s.ell(9, 10, 6.5, 5, ROCK).ell(6, 9, 2, 1.8, ['#8a4a4a', '#c98078', '#f3c4b4']).ell(11, 11, 2.4, 1.8, ['#8a4a4a', '#c98078', '#f3c4b4']).rect(9, 6, 3, 2, '#e8dfe4'); break;
+    case 'coal': s.ell(9, 10.5, 6, 4.8, ['#1f1a2c', '#332c44', '#4d4562', '#7a7192']).dots('#a9a0c0', 7, 8, 11, 9, 8, 12).rect(11, 6, 3, 3, '#332c44').px(12, 6, '#7a7192'); break;
+    case 'cubar': case 'febar': { const b = id === 'cubar' ? ['#96532f', '#cf7f45', '#f7bb80', '#ffe2c0'] : ['#5f6b80', '#93a3b8', '#c8d4e0', '#ffffff']; for (let i = 0; i < 4; i++) s.rect(5 - i, 6 + i, 9 + i, 1, i ? b[2] : b[3]); s.rect(1, 10, 13, 4, b[1]).rect(1, 13, 13, 1, b[0]).rect(14, 7, 1, 6, b[0]).rect(15, 8, 1, 4, b[0]).rect(3, 11, 6, 1, b[2]); break; }
+    case 'silk': s.ell(9, 9, 6, 6, ['#b0a6c8', '#dcd6ea', '#ffffff']).line(4, 8, 13, 6, '#a398c0').line(4, 11, 14, 9, '#a398c0').line(6, 13, 13, 12, '#a398c0').line(12, 14, 16, 16, '#ffffff'); break;
+    case 'fang': for (let i = 0; i < 12; i++) s.rect(5 + (i * i / 18 | 0), 3 + i, Math.max(1, 6 - (i >> 1)), 1, i < 3 ? '#7a4f8a' : '#f3e3c8'); for (let i = 3; i < 11; i++) s.px(5 + (i * i / 18 | 0), 3 + i, '#ffffff'); break;
+    case 'furnace': s.rect(3, 4, 12, 13, ROCK[1]).rect(3, 4, 12, 1, ROCK[3]); for (let y = 5; y < 16; y += 4) for (let x = 3; x < 15; x += 4) s.rect(x, y, 3, 3, ROCK[2]); s.rect(6, 1, 6, 3, ROCK[1]).rect(6, 1, 6, 1, ROCK[2]).rect(5, 9, 8, 7, '#241a2c').rect(6, 12, 6, 4, '#8a3a2c').rect(7, 13, 4, 3, '#e8702c'); break;
+    case 'chairicon': s.rect(5, 2, 2, 14, W[2]).rect(5, 2, 2, 1, W[3]).rect(5, 9, 9, 3, '#c8553d').rect(5, 9, 9, 1, '#ee8a6e').rect(12, 12, 2, 4, W[1]).rect(7, 4, 4, 1, W[2]).rect(10, 3, 1, 6, W[2]); break;
+    case 'hand': s.rect(6, 7, 8, 7, '#fff6e8').rect(4, 8, 3, 3, '#fff6e8').rect(6, 3, 2, 5, '#fff6e8').rect(8, 2, 2, 6, '#fff6e8').rect(10, 2, 2, 6, '#fff6e8').rect(12, 3, 2, 5, '#fff6e8').rect(7, 14, 6, 2, '#d9705c').dots('#dcc6b4', 8, 4, 10, 4, 12, 5, 8, 6, 10, 6, 12, 6).rect(9, 10, 4, 3, '#f3b0a4').rect(6, 13, 8, 1, '#e3cfbc'); break;
+    case 'gem': s.rect(6, 4, 6, 2, '#c8fff4').rect(4, 6, 10, 3, '#7ce0de').rect(4, 6, 3, 3, '#e4fffa'); for (let i = 0; i < 5; i++) s.rect(4 + i, 9 + i, 10 - i * 2, 1, i % 2 ? '#4a9fc4' : '#62c4d4'); s.rect(11, 6, 3, 3, '#5a86cf').px(8, 5, '#ffffff'); break;
+    case 'acorn': s.ell(9, 11, 3.8, 5, ['#8a5a30', '#c08a48', '#e8bd78']).ell(9, 6.5, 5, 3, [W[0], W[1], W[2]]).rect(8, 2, 2, 2, W[1]); break;
+    case 'hay': s.rect(3, 5, 12, 10, '#e2b84c').rect(3, 5, 12, 2, '#f7dd85').rect(6, 5, 1, 10, '#b5523a').rect(11, 5, 1, 10, '#b5523a').dots('#b98a30', 4, 9, 8, 8, 9, 12, 13, 10, 5, 13, 13, 13); break;
+    case 'egg': s.ell(9, 9.5, 4.8, 6, ['#d9b48f', '#f3dcc0', '#fff4e4']); break;
+    case 'milk': s.rect(5, 6, 8, 10, '#eef4f8').rect(5, 6, 2, 10, '#ffffff').rect(11, 6, 2, 10, '#c3d3e0').rect(7, 3, 4, 3, '#dfeaf2').rect(7, 2, 4, 1, '#4f8fc9').rect(5, 9, 8, 4, '#4f8fc9').rect(7, 10, 4, 2, '#ffffff'); break;
+    case 'wool': s.blob([[6, 9, 4], [12, 9, 4], [9, 7, 4.5], [9, 12, 4]], ['#c3b9c4', '#e6dfe2', '#fffdf8'], 5, .15); break;
+    case 'bait': s.rect(4, 8, 10, 7, '#8fa3b5').rect(4, 8, 10, 2, '#c8d6e0').ell(8, 6, 2, 2, ['#c9606a', '#f09a98']).ell(11, 6, 1.8, 2, ['#c9606a', '#f09a98']); break;
+    case 'boot': s.rect(5, 3, 5, 9, '#7a5a40').rect(5, 11, 10, 4, '#7a5a40').rect(5, 3, 2, 9, '#9a7858').rect(5, 15, 10, 1, '#3f2f2a').dots('#5fa070', 8, 6, 12, 12, 9, 13); break;
+    case 'bread': s.ell(9, 9.5, 7, 4.5, ['#9a5a28', '#cf8a42', '#eeb86a', '#ffdf9f']).line(5, 7, 7, 10, '#ffeec4').line(8, 6, 10, 9, '#ffeec4').line(11, 7, 13, 9, '#ffeec4'); break;
+    case 'shell': s.ell(9, 10, 6, 5, ['#c98a80', '#f0b8a0', '#ffe4cc']).ell(9, 10, 3.5, 3, ['#ffe4cc', '#e8a090']).ell(9, 10, 1.6, 1.4, ['#b06a68']); break;
+    case 'primrose': case 'poppy': case 'snowdrop': {
+      const q = { primrose: ['#e8c23a', '#fbe27a', '#fff6c0', '#e08a2a'], poppy: ['#b02a34', '#e54a44', '#ff8a70', '#3a2436'], snowdrop: ['#b9cfe6', '#eef6ff', '#ffffff', '#7fbf6a'] }[id];
+      s.rect(8, 9, 2, 8, LEAF[1]).line(9, 15, 4, 11, LEAF[2]).line(9, 15, 14, 12, LEAF[1]);
+      for (const [x, y] of [[9, 3.5], [5.5, 6], [12.5, 6], [7, 9.5], [11, 9.5]]) s.ell(x, y, 2.6, 2.4, q.slice(0, 3)); s.rect(8, 6, 2, 2, q[3]); break;
+    }
+    case 'leek': s.rect(7, 7, 4, 9, '#f3f7e0').rect(10, 7, 1, 9, '#cfdcae').line(8, 7, 3, 1, LEAF[1]).line(9, 7, 8, 0, LEAF[2]).line(9, 7, 14, 2, LEAF[1]).line(8, 6, 4, 1, LEAF[3]).dots('#d8c9a0', 7, 16, 9, 16); break;
+    case 'raspberry': for (const [x, y] of [[6, 7], [9, 6], [12, 7], [7, 10], [11, 10], [9, 13], [9, 9]]) s.ell(x, y, 2.4, 2.4, ['#a12458', '#dd4478', '#ff90ac']); s.rect(7, 3, 5, 1, LEAF[2]).px(9, 2, LEAF[1]); break;
+    case 'mushroom': s.rect(7, 9, 4, 7, '#f3e3c8').rect(10, 9, 1, 7, '#cfb898').ell(9, 7, 6.6, 4.4, ['#a8501f', '#dd8a30', '#f8bc55']).dots('#fff1c8', 6, 6, 10, 5, 12, 8, 8, 8); break;
+    case 'hazelnut': s.ell(6.5, 10, 3.8, 4.2, ['#7d4a28', '#b57a40', '#dfae70']).ell(12, 11, 3.6, 4, ['#7d4a28', '#b57a40', '#dfae70']).rect(4, 4, 6, 3, LEAF[2]).rect(10, 6, 5, 2, LEAF[1]); break;
+    case 'sprinkler': s.rect(8, 7, 2, 7, '#8c94a8').rect(5, 14, 8, 2, '#cf7f45').ell(9, 6, 3.4, 2.4, ['#96532f', '#cf7f45', '#f7bb80']).dots('#8fdcff', 3, 4, 2, 7, 15, 4, 16, 7, 9, 1, 5, 2, 13, 2); break;
+    case 'lantern': s.rect(5, 6, 8, 9, W[0]).rect(6, 7, 6, 7, '#ffd86a').rect(7, 8, 3, 4, '#fff6c8').rect(4, 4, 10, 2, W[1]).rect(4, 15, 10, 1, W[1]).rect(7, 2, 4, 1, W[2]).px(7, 3, W[2]).px(10, 3, W[2]); break;
+    case 'fence': s.rect(3, 4, 3, 12, W[2]).rect(12, 4, 3, 12, W[2]).rect(5, 4, 1, 12, W[1]).rect(14, 4, 1, 12, W[1]).rect(1, 7, 16, 2, W[3]).rect(1, 11, 16, 2, W[3]); break;
+    case 'slab': s.rect(3, 4, 7, 5, ROCK[3]).rect(11, 4, 4, 5, ROCK[2]).rect(3, 10, 4, 5, ROCK[2]).rect(8, 10, 7, 5, ROCK[3]); break;
+    case 'jar': s.rect(4, 6, 10, 10, '#a7cfd6').rect(4, 6, 2, 10, '#e4fafa').rect(12, 6, 2, 10, '#7aa9b5').rect(4, 3, 10, 3, '#cf7f45').rect(4, 3, 10, 1, '#f7bb80'); break;
+    case 'anvil': s.rect(4, 5, 11, 4, '#74788a').rect(4, 5, 11, 1, '#c9ccd2').rect(2, 6, 2, 2, '#74788a').rect(7, 9, 5, 3, '#4f5266').rect(5, 12, 9, 2, '#4f5266'); break;
+    case 'salad': bowl(); s.blob([[6, 8, 3], [12, 8, 3], [9, 6, 3.4]], LEAF, 3, .3).rect(7, 7, 2, 2, '#e8554d').rect(11, 6, 2, 2, '#f7a050'); break;
+    case 'grilled': s.ell(9, 13, 8, 2.6, ['#c8d2dc', '#ffffff']).ell(8, 9.5, 5.5, 3, ['#6d3f28', '#a86a3a', '#dd9f58']).rect(13, 7, 2, 5, '#8a5230').dots('#4a2a20', 6, 8, 8, 8, 10, 8, 6, 10, 8, 10, 10, 10); break;
+    case 'omelette': s.ell(9, 13, 8, 2.6, ['#c8d2dc', '#ffffff']).ell(9, 10, 6.4, 4, ['#d9962a', '#f7c645', '#ffe68a']).dots(LEAF[1], 6, 9, 10, 8, 12, 10, 8, 11); break;
+    case 'chowder': bowl(); s.ell(9, 8, 6, 2.5, ['#f0dcb0', '#fff3d4']).dots('#ef8a60', 6, 7, 11, 8).dots(LEAF[1], 8, 8, 10, 7); break;
+    case 'pie': case 'tart': s.rect(3, 9, 12, 5, '#d99a50').rect(4, 14, 10, 1, '#a86a34').rect(2, 8, 14, 2, '#f3c47c').ell(9, 7.5, 6, 2.6, id === 'pie' ? ['#c8621f', '#f0923a'] : ['#8f2350', '#d8406f']).rect(8, 4, 3, 3, '#fffaf0'); break;
+    default: s.rect(5, 5, 8, 8, '#ff00ff');
+  }
+  function bowl() { s.ell(9, 10, 7.5, 5.5, ['#3f6d8a', '#6aa0b8', '#a9d2de']).rect(1, 4, 16, 4, null).rect(2, 8, 14, 1, '#cfeaf0'); }
+  return s.outline().canvas();
+}
+
+const ART = { icons: {}, crops: {} };
+function icon(id) { return ART.icons[id] ||= itemSprite(id); }
+function cropImg(id, st) { return ART.crops[id + st] ||= cropSprite(id, st); }
+
+function rockSprite(kind, seed) {
+  const s = new Sp(20, 18); s.ell(10, 11, 7.6, 5.8, ROCK).ell(6.5, 8.5, 4, 3.6, ROCK).dots(ROCK[0], 9, 10, 10, 11, 11, 11, 12, 13, 6, 13);
+  if (kind === 'copper') for (const [x, y] of [[6, 8], [12, 9], [9, 13], [14, 12]]) s.ell(x, y, 1.9, 1.5, ['#b0602f', '#f09c58', '#ffd8a8']);
+  if (kind === 'iron') { for (const [x, y] of [[6, 8], [12, 9], [9, 13], [14, 12]]) s.ell(x, y, 2, 1.5, ['#8a4a4a', '#c98078', '#f3c4b4']); }
+  if (kind === 'coal') for (const [x, y] of [[6, 8], [12, 9], [9, 12], [14, 12], [10, 7]]) s.ell(x, y, 2.3, 1.8, ['#17121f', '#2a2438', '#5a5170']);
+  if (kind === 'gem') for (const [x, y] of [[6, 7], [12, 10], [8, 13]]) s.rect(x, y, 3, 2, '#7ce0de').px(x, y, '#f0fffb').px(x + 1, y + 2, '#5a9fd0');
+  return s.outline().canvas();
+}
+
+// Seasonal art. Called at load and whenever the season changes.
+function buildSeason(season) {
+  const F = FOLIAGE[season], snow = season === 3;
+  ART.season = season;
+  ART.oak = []; for (let i = 0; i < 6; i++) ART.oak.push(treeSprite('oak', F.oak[i % 3 === 2 ? F.oak.length - 1 : 0], i + 1));
+  if (season === 2) ART.oak = [0, 1, 2, 0, 1, 2].map((p, i) => treeSprite('oak', F.oak[p], i + 1));
+  ART.pine = [1, 2, 3].map(i => treeSprite('pine', F.pine, i));
+  ART.sapling = [0, 1].map(k => { const s = new Sp(20, 24); s.rect(9, 14, 2, 9, WOOD[1]).blob(k ? [[10, 9, 6], [6, 12, 4], [14, 12, 4]] : [[10, 13, 3.6]], F.bush, 3); return s.outline().canvas(); });
+  ART.bush = [1, 2].map(i => { const s = new Sp(24, 18); s.blob([[7, 11, 5.5], [16, 11, 5.5], [12, 8, 6]], F.bush, i * 5); if (season < 2) for (let k = 0; k < 5; k++) { const x = 5 + hash(k, i) * 14 | 0, y = 5 + hash(k, i, 3) * 8 | 0; s.px(x, y, season ? '#ff8a8a' : '#ffffff').px(x + 1, y, season ? '#e04a5a' : '#ffd0e0'); } return s.outline().canvas(); });
+  ART.weed = [1, 2, 3].map(i => { const s = new Sp(18, 16), p = F.bush; for (let k = 0; k < 9; k++) { const x = 3 + k * 1.4, hgt = 5 + hash(k, i) * 7; s.line(x, 14, x + (hash(k, i, 2) - .5) * 5, 14 - hgt, p[1 + (k + i) % 3]); } return s.outline(INK, .55).canvas(); });
+  ART.rock = [1, 2].map(i => rockSprite('rock', i)); ART.copperRock = rockSprite('copper', 1); ART.gemRock = rockSprite('gem', 1); ART.ironRock = rockSprite('iron', 1); ART.coalRock = rockSprite('coal', 1);
+  ART.log = (() => { const s = new Sp(22, 16); s.rect(3, 6, 14, 8, WOOD[1]).rect(3, 6, 14, 3, WOOD[2]).rect(3, 6, 14, 1, WOOD[3]).rect(3, 13, 14, 1, WOOD[0]).ell(17, 10, 3, 4.2, [WOOD[3], '#e3bd85']).ell(17, 10, 1.4, 2, [WOOD[1]]).rect(6, 5, 5, 2, snow ? '#ffffff' : '#74b05c'); return s.outline().canvas(); })();
+  const red = ['#7d2f3c', '#a84448', '#cc6455', '#e88d6c'], teal = ['#22505e', '#337482', '#4f9a9e', '#83c4b8'], blue = ['#39406e', '#4f5c95', '#6d80b8', '#9cb2da'], brown = ['#4f3440', '#73504c', '#966c58', '#bd9270'], gold = ['#8f5a2a', '#bd8038', '#dfa84e', '#f6d07e'], green = ['#2d5548', '#437a5c', '#639c6a', '#93c07e'];
+  const cream = ['#c9ab85', '#ead4ac', '#f8e9c8'], pale = ['#a9b3b8', '#d3dcdc', '#eef3ee'], barnR = ['#8a3836', '#b54d44', '#d06a56'], old = ['#6e6260', '#918580', '#aca097'];
+  houseArt = winter => { const b = BUILDINGS[0], w = b.w * 16, dx = (b.door - b.x) * 16 + 1; ART.house = buildingSprite({ w, h: 76, wall: cream, roof: red, doorX: b.w > 5 ? dx : undefined, windows: b.w === 5 ? [10, 56] : [10, w - 24, ...(b.w > 7 ? [w - 46] : [])].filter(x => x + 14 < dx - 2 || x > dx + 16), chimney: 1, flowers: 1, snow: winter }); }; houseArt(snow);
+  ART.coop = buildingSprite({ w: 64, h: 58, wallH: 26, wall: cream, roof: teal, door: ['#8a5230', '#b8743f', '#dda060'], snow, windows: [6, 44] });
+  ART.coopOld = buildingSprite({ w: 64, h: 58, wallH: 26, wall: old, roof: brown, snow, broken: 1 });
+  ART.barn = buildingSprite({ w: 80, h: 78, wallH: 34, wall: barnR, roof: brown, wide: 1, door: ['#7a3030', '#93403c', '#b05a4c'], snow });
+  ART.barnOld = buildingSprite({ w: 80, h: 78, wallH: 34, wall: old, roof: brown, broken: 1, snow });
+  ART.store = buildingSprite({ w: 80, h: 74, wall: cream, roof: gold, windows: [8, 58], flowers: 1, sign: '#a83a32', icon: 'radish', snow });
+  ART.smith = buildingSprite({ w: 80, h: 74, wall: pale, roof: blue, windows: [8, 58], chimney: 1, sign: '#39406e', icon: 'anvil', snow });
+  ART.ranch = buildingSprite({ w: 80, h: 74, wall: cream, roof: green, windows: [8, 58], flowers: 1, sign: '#2d5548', icon: 'egg', snow });
+  ART.cottage = buildingSprite({ w: 80, h: 74, wall: pale, roof: red, windows: [10, 56], chimney: 1, flowers: 1, snow });
+  ART.workshop = buildingSprite({ w: 80, h: 74, wall: ['#a9784c', '#cf9f69', '#e6c08c'], roof: ['#4a3560', '#6a4f86', '#8a6da6', '#b699cc'], windows: [8, 58], chimney: 1, flowers: 1, sign: '#4a3560', icon: 'chairicon', snow });
+  ART.hut = buildingSprite({ w: 64, h: 64, wallH: 28, wall: ['#7da3ab', '#a8cccd', '#d2e8e2'], roof: brown, windows: [44], doorX: 14, sign: '#2a5f8a', icon: 'perch', snow });
+}
+
+function buildStatic() {
+  ART.animals = animalSprites();
+  ART.people = {}; for (const [id, p] of Object.entries(PEOPLE)) ART.people[id] = personSprites(p.look);
+  const mk = (w, h, f, o = true) => { const s = new Sp(w, h); f(s); if (o) s.outline(); return s.canvas(); };
+  ART.bin = mk(20, 20, s => s.rect(2, 7, 16, 11, WOOD[1]).rect(2, 11, 16, 1, WOOD[0]).rect(2, 14, 16, 1, WOOD[0]).rect(1, 3, 18, 5, WOOD[2]).rect(1, 3, 18, 1, WOOD[3]).rect(8, 7, 4, 3, '#ffd86a').rect(2, 7, 2, 11, WOOD[2]));
+  ART.lamp = mk(12, 34, s => s.rect(5, 12, 2, 20, '#4a4560').rect(5, 12, 1, 20, '#6d6888').rect(3, 31, 6, 2, '#4a4560').rect(2, 3, 8, 9, '#4a4560').rect(3, 4, 6, 7, '#ffe08a').rect(4, 5, 2, 4, '#fffbe0').rect(1, 2, 10, 2, '#6d6888').rect(5, 0, 2, 2, '#6d6888'));
+  ART.board = mk(28, 28, s => { s.rect(4, 6, 3, 21, WOOD[1]).rect(21, 6, 3, 21, WOOD[1]).rect(1, 7, 26, 14, WOOD[2]).rect(2, 8, 24, 12, '#b98a5a').rect(1, 4, 26, 3, WOOD[3]).rect(4, 9, 7, 8, '#fff6e0').rect(13, 10, 6, 7, '#ffe6a0').rect(20, 9, 5, 6, '#dff0ea').dots('#e8554d', 7, 9, 16, 10, 22, 9); s.rect(5, 12, 5, 1, '#a898a0').rect(5, 14, 4, 1, '#a898a0').rect(14, 13, 4, 1, '#c0a060'); });
+  ART.fountain = [0, 1].map(f => mk(40, 40, s => { s.ell(20, 29, 18, 9, ROCK).ell(20, 27, 15, 6.5, ['#4d9cc4', '#6cbcd8', '#8fd6e6']).rect(18, 12, 5, 16, ROCK[2]).rect(21, 12, 2, 16, ROCK[1]).ell(20.5, 13, 7, 3, ROCK).ell(20.5, 12, 5, 1.8, ['#8fd6e6', '#c4f0f4']); for (let i = 0; i < 6; i++) { const y = 14 + (i * 3 + f * 2) % 13; s.px(13 + (i % 2), y, '#d8f8fa').px(27 - (i % 2), y + 1, '#d8f8fa'); } s.rect(20, 7 + f, 2, 5, '#d8f8fa'); }));
+  ART.trough = [0, 1].map(f => mk(34, 14, s => { s.rect(2, 5, 30, 7, WOOD[1]).rect(2, 5, 30, 2, WOOD[3]).rect(3, 7, 28, 2, f ? '#e2b84c' : '#3f2a28').rect(4, 11, 3, 2, WOOD[0]).rect(27, 11, 3, 2, WOOD[0]); if (f) for (let i = 0; i < 12; i++) s.px(4 + i * 2.2, 4 + i % 2 * 2, '#f7dd85'); }));
+  ART.crate = mk(18, 18, s => s.rect(2, 4, 14, 13, WOOD[2]).rect(2, 4, 14, 2, WOOD[3]).rect(2, 9, 14, 1, WOOD[0]).rect(2, 13, 14, 1, WOOD[0]).rect(2, 4, 2, 13, WOOD[1]).rect(14, 4, 2, 13, WOOD[1]).ell(6, 4, 2.4, 2.4, ['#c0392f', '#ef6a50']).ell(11, 4, 2.4, 2.4, ['#d98a1c', '#ffd850']));
+  ART.barrel = mk(16, 20, s => s.ell(8, 10, 6.5, 8.5, [WOOD[0], WOOD[1], WOOD[2]]).rect(2, 6, 12, 1, '#8c94a8').rect(2, 13, 12, 1, '#8c94a8').ell(8, 3.5, 5, 2, ['#4d9cc4', '#8fd6e6']));
+  ART.bench = mk(30, 16, s => s.rect(2, 2, 26, 3, WOOD[3]).rect(2, 6, 26, 2, WOOD[2]).rect(1, 9, 28, 3, WOOD[3]).rect(3, 12, 2, 3, WOOD[0]).rect(25, 12, 2, 3, WOOD[0]));
+  ART.anvil = mk(18, 14, s => s.rect(3, 2, 13, 4, '#8c94a8').rect(3, 2, 13, 1, '#c8d0dc').rect(1, 3, 2, 2, '#8c94a8').rect(7, 6, 5, 3, '#5a5f73').rect(5, 9, 9, 3, '#5a5f73'));
+  ART.boat = mk(38, 18, s => { for (let i = 0; i < 8; i++) s.rect(2 + i, 6 + i, 34 - i * 2, 1, i < 2 ? '#fff3dc' : i % 3 ? '#d9604f' : '#a84448'); s.rect(4, 5, 30, 2, WOOD[0]).rect(10, 5, 3, 3, WOOD[3]).rect(24, 5, 3, 3, WOOD[3]); });
+  ART.fence = {}; for (let m = 0; m < 16; m++) ART.fence[m] = mk(18, 22, s => {   // bits: 1 left, 2 right, 4 up, 8 down
+    if (m & 4) s.rect(8, 0, 2, 12, WOOD[2]); if (m & 8) s.rect(8, 10, 2, 12, WOOD[2]);
+    if (m & 1) s.rect(0, 8, 8, 2, WOOD[3]).rect(0, 13, 8, 2, WOOD[2]); if (m & 2) s.rect(10, 8, 8, 2, WOOD[3]).rect(10, 13, 8, 2, WOOD[2]);
+    s.rect(7, 5, 4, 14, WOOD[2]).rect(7, 5, 1, 14, WOOD[3]).rect(10, 5, 1, 14, WOOD[0]).rect(7, 4, 4, 1, WOOD[3]);
+  });
+  ART.shadow = (() => { const o = {}; for (const w of [10, 14, 20, 26, 36]) { const c = makeCanvas(w, Math.ceil(w * .45)), g = c.getContext('2d'); g.fillStyle = 'rgba(32,22,58,.28)'; const h = c.height; for (let y = 0; y < h; y++) { const q = Math.sqrt(Math.max(0, 1 - ((y + .5) / h * 2 - 1) ** 2)) * w / 2; g.fillRect(Math.round(w / 2 - q), y, Math.round(q * 2), 1); } o[w] = c; } return o; })();
+}
+
+// 3 x 5 pixel digits for pop-ups drawn in the world.
+const GLYPH = { '0': [7, 5, 5, 5, 7], '1': [2, 6, 2, 2, 7], '2': [7, 1, 7, 4, 7], '3': [7, 1, 7, 1, 7], '4': [5, 5, 7, 1, 1], '5': [7, 4, 7, 1, 7], '6': [7, 4, 7, 5, 7], '7': [7, 1, 1, 2, 2], '8': [7, 5, 7, 5, 7], '9': [7, 5, 7, 1, 7], '+': [0, 2, 7, 2, 0], '-': [0, 0, 7, 0, 0], '!': [2, 2, 2, 0, 2] };
+function drawGlyphs(g, str, x, y, col) {
+  for (const pass of [INK, col]) {
+    g.fillStyle = pass; let cx = x;
+    for (const ch of str) {
+      const G = GLYPH[ch]; if (!G) { cx += 4; continue; }
+      G.forEach((row, j) => { for (let i = 0; i < 3; i++) if (row >> (2 - i) & 1) pass === INK ? g.fillRect(cx + i - 1, y + j - 1, 3, 3) : g.fillRect(cx + i, y + j, 1, 1); });
+      cx += 4;
+    }
+  }
+}

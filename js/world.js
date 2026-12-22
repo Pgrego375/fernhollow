@@ -1,0 +1,200 @@
+// The map: terrain, buildings, fixed scenery, collisions and path finding.
+const W = 72, H = 56;
+const G_GRASS = 0, G_PATH = 1, G_WATER = 2, G_SAND = 3, G_STONE = 4, G_WOOD = 5, G_GRAVEL = 6;
+const riverX = y => 46.5 + 2 * Math.sin(y / 7);
+const FIELD = { x0: 3, y0: 10, x1: 42, y1: 31 };              // where you may till and build
+const PASTURE = { x0: 21, y0: 10, x1: 38, y1: 15 };           // where the animals roam
+const QUARRY = { x0: 53, y0: 3, x1: 67, y1: 6 };
+
+const terrain = new Uint8Array(W * H);
+const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
+(function layTerrain() {
+  const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < W && y < H) terrain[y * W + x] = v; };
+  const box = (x0, y0, x1, y1, v) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, v); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = G_GRASS;
+    if (y > 44 + Math.sin(x / 5) * .9) v = G_SAND;
+    if (y > 48.6 + Math.sin(x / 6 + 1) * .9) v = G_WATER;
+    if (Math.abs(x - riverX(y)) < 2.1 && y < 50) v = G_WATER;
+    if (inPond(x, y)) v = G_WATER;
+    set(x, y, v);
+  }
+  box(QUARRY.x0 - 1, QUARRY.y0 - 1, QUARRY.x1 + 1, QUARRY.y1 + 1, G_GRAVEL);
+  const path = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (terrain[y * W + x] !== G_WATER) set(x, y, G_PATH); };
+  path(11, 9, 12, 18); path(11, 18, 58, 19); path(13, 12, 20, 12); path(24, 19, 25, 45); path(60, 7, 61, 45); path(61, 26, 66, 27); path(55, 26, 61, 27); path(61, 35, 66, 36); path(26, 46, 37, 46); path(55, 13, 56, 15); path(63, 13, 64, 15);
+  box(55, 14, 66, 21, G_STONE);
+  for (let x = 40; x <= 53; x++) for (let y = 18; y <= 19; y++) if (terrain[y * W + x] === G_WATER) set(x, y, G_WOOD);
+  for (let x = 41; x <= 52; x++) if (terrain[46 * W + x] === G_WATER) set(x, 46, G_WOOD);
+  box(36, 46, 37, 53, G_WOOD); box(34, 53, 39, 53, G_WOOD);
+})();
+const ground = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? G_WATER : terrain[y * W + x];
+const isWater = (x, y) => S.loc === 'out' && x >= 0 && y >= 0 && x < W && y < H && ground(x, y) === G_WATER;
+const waterKind = (x, y) => y >= 46 ? 'sea' : inPond(x, y) ? 'pond' : 'river';
+
+// b: buildings. x is the left tile, y the last solid row, w the width in tiles, dy how many rows are solid, door the door tile.
+const BUILDINGS = [
+  { id: 'house', x: 9, y: 8, w: 5, dy: 3, door: 11 },
+  { id: 'coop', x: 23, y: 8, w: 4, dy: 2, door: 25 },
+  { id: 'barn', x: 31, y: 8, w: 5, dy: 3, door: 33 },
+  { id: 'store', x: 53, y: 12, w: 5, dy: 3, door: 55, owner: 'odette' },
+  { id: 'smith', x: 62, y: 12, w: 5, dy: 3, door: 64, owner: 'sunniva' },
+  { id: 'ranch', x: 64, y: 25, w: 5, dy: 3, door: 66, owner: 'bram' },
+  { id: 'cottage', x: 53, y: 25, w: 5, dy: 3, door: 55, owner: 'pim' },
+  { id: 'workshop', x: 63, y: 34, w: 5, dy: 3, door: 65, owner: 'maren' },
+  { id: 'hut', x: 29, y: 45, w: 4, dy: 2, door: 30, owner: 'tove' }
+];
+const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
+(function layProps() {
+  const add = (t, x, y, solid = true, extra) => PROPS.push({ t, x, y, solid, ...extra });
+  add('bin', 15, 9); add('well', 17, 10); add('well2', 18, 10); add('cave', 60, 2, false); add('barrel', 68, 34);
+  add('trough', 28, 10); add('trough2', 29, 10);
+  for (let x = 20; x <= 39; x++) { add('fence', x, 16); if (x < 22 || x > 36 || (x > 27 && x < 30)) add('fence', x, 8); }
+  for (let y = 9; y < 16; y++) { add('fence', 39, y); if (y !== 12) add('fence', 20, y); }
+  add('fountain', 60, 17); add('fountain2', 61, 17); add('board', 58, 14); add('board2', 59, 14);
+  for (const [x, y] of [[14, 17], [27, 17], [40, 17], [54, 20], [54, 14], [67, 14], [67, 20], [59, 30], [62, 38], [23, 34], [35, 47], [8, 9], [51, 17]]) add('lamp', x, y);
+  add('crate', 52, 13); add('crate', 58, 12); add('barrel', 52, 12); add('anvil', 62, 13); add('barrel', 61, 12); add('barrel', 28, 45); add('crate', 33, 45); add('barrel', 33, 46);
+  add('bench', 63, 20); add('bench2', 64, 20); add('bench', 57, 20); add('bench2', 58, 20); add('boat', 41, 47); add('boat2', 42, 47);
+  for (const [x, y] of [[8, 8], [14, 8], [59, 12], [68, 13], [51, 25], [58, 25], [63, 25], [69, 25], [22, 8], [27, 8], [30, 8], [36, 8], [52, 30], [68, 31], [57, 33], [62, 33], [53, 38], [66, 41]]) add('bush', x, y);
+})();
+
+const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, cave: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) } };
+function laySolids() {
+  const L = LOCS.out, put = (x, y) => { L.solid[y * W + x] = 1; }; L.solid.fill(0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || x < 1 || y < 2 || x > W - 2) put(x, y);
+  for (const b of BUILDINGS) { for (let y = b.y - b.dy + 1; y <= b.y; y++) for (let x = b.x; x < b.x + b.w; x++) put(x, y); }
+  for (const p of PROPS) if (p.solid && !p.off) put(p.x, p.y);
+  for (let x = 58; x <= 63; x++) put(x, 2);
+}
+laySolids();
+
+// Things that start on the map and change as you play: trees, rocks, weeds, forage and what you build.
+const BIG = { tree: 1, rock: 1, copper: 1, gem: 1, coal: 1, iron: 1, furnace: 1, log: 1, lantern: 1, jar: 1, fence: 1, sprinkler: 1 };
+function freshObjects() {
+  const o = {}, r = rng(4242);
+  const free = (x, y) => !o[x + ',' + y] && !LOCS.out.solid[y * W + x] && ground(x, y) === G_GRASS;
+  const doorway = (x, y) => BUILDINGS.some(b => Math.abs(b.door - x) <= 2 && y > b.y && y <= b.y + 2);
+  const nearPath = (x, y) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => { const g = ground(x + a, y + b); return g === G_PATH || g === G_STONE; });
+  const put = (x, y, v) => { if (free(x, y) && !doorway(x, y)) o[x + ',' + y] = v; };
+  const tree = () => ({ t: 'tree', k: r() < .3 ? 'pine' : 'oak', v: r() * 6 | 0, hp: 6, g: 4 });
+  for (let y = 2; y < 45; y++) for (let x = 1; x < W - 1; x++) {
+    if (ground(x, y) !== G_GRASS) continue;
+    const edge = x < 3 || y < 4 || x > W - 4, forest = y > 32 && x < 43, east = x > 50, np = nearPath(x, y);
+    if (edge && r() < .62 && !np) put(x, y, tree());
+    else if (forest && !np) { const n = noise(x / 5, y / 5, 9); if (r() < (n > .45 ? .36 : .1)) put(x, y, tree()); else if (r() < .1) put(x, y, { t: 'weed', v: r() * 3 | 0 }); else if (r() < .03) put(x, y, { t: 'log', hp: 3 }); }
+    else if (east && !np && y > 28 && r() < .1) put(x, y, tree());
+    else if (east && !np && y > 21 && r() < .06) put(x, y, { t: 'weed', v: r() * 3 | 0 });
+    else if (x >= FIELD.x0 && x <= FIELD.x1 && y >= 10 && y <= 32 && !np) {
+      if (x >= 19 && x <= 40 && y <= 17) continue;
+      const near = Math.hypot(x - 8, y - 14) < 4.2; if (near) continue;
+      const q = r();
+      if (q < .05) put(x, y, tree()); else if (q < .12) put(x, y, { t: 'rock', v: r() * 2 | 0, hp: 3 }); else if (q < .23) put(x, y, { t: 'weed', v: r() * 3 | 0 }); else if (q < .245) put(x, y, { t: 'log', hp: 3 });
+    }
+  }
+  return o;
+}
+
+const objects = () => S.loc === 'out' ? S.obj : S.loc === 'cave' ? S.cave.obj : {};
+const objAt = (x, y) => objects()[x + ',' + y];
+function solidAt(x, y) {
+  const L = LOCS[S.loc]; if (x < 0 || y < 0 || x >= L.w || y >= L.h) return true;
+  if (L.solid[y * L.w + x]) return true;
+  const o = objAt(x, y); if (!o) return false;
+  return !!BIG[o.t] && !(o.t === 'tree' && o.g < 2);
+}
+
+// Breadth-first path. near: stop beside the goal, for things you cannot stand on.
+function findPath(sx, sy, tx, ty, near) {
+  const L = LOCS[S.loc], w = L.w, from = new Int32Array(w * L.h).fill(-1), q = [sy * w + sx]; from[q[0]] = q[0];
+  let best = q[0], bestD = 1e9;
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i], x = c % w, y = c / w | 0, d = Math.abs(x - tx) + Math.abs(y - ty);
+    if (near ? d === 1 : d === 0) { best = c; bestD = 0; break; }
+    if (d < bestD) { bestD = d; best = c; }
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, n = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < L.h && from[n] < 0 && !solidAt(X, Y)) { from[n] = c; q.push(n); } }
+  }
+  const out = []; for (let c = best; c !== from[c]; c = from[c]) out.push([c % w, c / w | 0]);
+  return { path: out.reverse(), reached: bestD === 0 };
+}
+
+// Paints the whole outdoor ground once per season. Tile shapes are blended and warped so edges look natural.
+let groundImg = null, houseImg = null;
+function paintGround(season) {
+  const cw = W * TILE, ch = H * TILE, c = makeCanvas(cw, ch), g = c.getContext('2d'), im = g.createImageData(cw, ch), buf = new Uint32Array(im.data.buffer);
+  const u32 = h => { const q = rgb(h); return (255 << 24 | q[2] << 16 | q[1] << 8 | q[0]) >>> 0; };
+  const P = a => a.map(u32), gr = P(GRASS[season]), win = season === 3;
+  const path = P(win ? ['#a99f9c', '#bdb5b0', '#cfc9c4', '#e2dedb'] : ['#b08858', '#c79f6b', '#d6b27d', '#e6c896']), pathE = u32(win ? '#968e92' : '#8f6b45');
+  const sand = P(['#dfc184', '#ecd29a', '#f4deac', '#fbecc6']), stone = P(['#8e889c', '#a9a4b3', '#bcb8c3', '#d2cfd6']), grav = P(['#87808c', '#9a939c', '#aea7ac', '#c2bcbe']);
+  const water = P(['#2f7fae', '#3a90bb', '#4ba4c8', '#74c2d8']), foam = u32('#d9f4f4'), bank = P(['#5c4338', '#7a5943']), wood = P(['#6d4a34', '#94673f', '#ae7d4e', '#c79862']);
+  const kind = new Uint8Array(cw * ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const tx = x >> 4, ty = y >> 4, base = terrain[ty * W + tx];
+    let k = base;
+    if (base !== G_WOOD && base !== G_STONE) {
+      const fx = x / 16 - .5, fy = y / 16 - .5, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy;
+      const at = (a, b) => { let t = terrain[Math.max(0, Math.min(H - 1, b)) * W + Math.max(0, Math.min(W - 1, a))]; return t === G_WOOD ? G_WATER : t === G_STONE ? G_PATH : t; };
+      const a = at(ix, iy), b = at(ix + 1, iy), d = at(ix, iy + 1), e = at(ix + 1, iy + 1);
+      if (a === b && b === d && d === e) k = a;
+      else {
+        const s = [0, 0, 0, 0, 0, 0, 0]; s[a] += (1 - u) * (1 - v); s[b] += u * (1 - v); s[d] += (1 - u) * v; s[e] += u * v;
+        let bs = -9; for (let i = 0; i < 7; i++) if (s[i] > 0) { const q = s[i] + (noise(x / 5, y / 5, i) - .5) * .34; if (q > bs) { bs = q; k = i; } }
+      }
+    }
+    kind[y * cw + x] = k;
+  }
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const i = y * cw + x, k = kind[i], h = hash(x, y, 1); let o;
+    const up = d => y >= d ? kind[i - d * cw] : k, sideDiff = (x && kind[i - 1] !== k) || (x < cw - 1 && kind[i + 1] !== k) || (y && kind[i - cw] !== k) || (y < ch - 1 && kind[i + cw] !== k);
+    if (k === G_GRASS) {
+      const n = noise(x / 46, y / 46, 2) * .7 + noise(x / 15, y / 15, 3) * .3; let l = n < .4 ? 0 : n < .6 ? 1 : 2;
+      if (h > .986) l = 3; else if (h < .03) l = Math.max(0, l - 1);
+      if (sideDiff) l = 0; o = gr[l];
+    } else if (k === G_PATH) {
+      const n = noise(x / 7, y / 7, 4); let l = n < .32 ? 0 : n < .72 ? 1 : 2; if (h > .985) l = 3; if (h < .015) l = 0;
+      o = path[l]; if (up(1) === G_GRASS || up(2) === G_GRASS) o = pathE; 
+    } else if (k === G_SAND) {
+      const n = noise(x / 18, y / 6, 5); let l = n < .35 ? 1 : 2; if (h > .985) l = 3; if (h < .02) l = 0; o = sand[l];
+    } else if (k === G_GRAVEL) {
+      const n = noise(x / 6, y / 6, 6); let l = n < .35 ? 0 : n < .65 ? 1 : 2; if (h > .97) l = 3; if (h < .03) l = 0; if (up(2) === G_GRASS) l = 0; o = grav[l];
+    } else if (k === G_STONE) {
+      const row = y >> 3, sx = x + (row % 2 ? 6 : 0), col = Math.floor(sx / 12), e = y % 8 === 7 || sx % 12 === 11; o = stone[e ? 0 : hash(col, row, 5) < .3 ? 1 : hash(col, row, 6) > .75 ? 3 : 2]; if (!e && h < .03) o = stone[1];
+    } else if (k === G_WOOD) {
+      const tx = x >> 4, ty = y >> 4, dock = tx >= 34 && tx <= 39 && ty >= 46, a = dock && ty < 53 ? y : x, b = dock && ty < 53 ? x : y;
+      const e = a % 6 === 5, n = hash(a / 6 | 0, 3, 8); o = wood[e ? 0 : n < .3 ? 1 : n > .75 ? 3 : 2]; if (!e && h < .05) o = wood[1];
+      if (b % 16 === 3 && a % 6 === 2) o = wood[0];
+    } else {
+      let depth = 9; for (let d = 1; d < 9; d++) if (up(d) !== G_WATER) { depth = d; break; }
+      const above = up(depth), side = [3, 6, 10].findIndex(d => (x >= d && kind[i - d] !== G_WATER && kind[i - d] !== G_WOOD) || (x < cw - d && kind[i + d] !== G_WATER && kind[i + d] !== G_WOOD) || (y < ch - d && kind[i + d * cw] !== G_WATER && kind[i + d * cw] !== G_WOOD));
+      const n = noise(x / 22, y / 10, 7); let l = n < .45 ? 0 : 1; if (side === 0) l = 3; else if (side === 1 || (side === 2 && n > .5)) l = 2;
+      o = water[l];
+      if (above === G_SAND) { if (depth < 3) o = foam; else if (depth < 8) o = water[3]; }
+      else if (above === G_WOOD) { if (depth < 5) o = u32('#2a5f8a'); }
+      else if (depth < 5) o = bank[depth < 3 ? 1 : 0]; else if (depth < 7) o = foam; else if (depth < 9) o = water[0];
+      if (sideDiff && depth > 5) o = foam;
+    }
+    buf[i] = o;
+  }
+  g.putImageData(im, 0, 0);
+  // Grass tufts, flowers, pebbles and reeds, scattered on top.
+  const r = rng(77 + season), dot = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const petals = [['#ffffff', '#ffd9ea', '#ffe98a'], ['#ffe98a', '#ff9d8a', '#ffffff'], ['#e8703a', '#c94a3a', '#f8c25c'], ['#ffffff', '#ffffff', '#ffffff']][season];
+  for (let i = 0; i < 5200; i++) {
+    const x = 3 + r() * (cw - 6) | 0, y = 3 + r() * (ch - 6) | 0, k = kind[y * cw + x];
+    if (k === G_GRASS && kind[(y + 2) * cw + x + 2] === G_GRASS) {
+      const q = r();
+      if (q < .75) { const d = GRASS[season][0], l = GRASS[season][3], dk = mix(d, INK, .13); dot(x, y, dk, 1, 2); dot(x + 2, y, dk, 1, 2); dot(x + 1, y - 1, l, 1, 2); }
+      else if (noise(x / 60, y / 60, 12) > .5) { const p = petals[r() * 3 | 0]; dot(x, y - 1, p, 3, 1); dot(x + 1, y - 2, p, 1, 3); dot(x + 1, y - 1, season === 3 ? '#cfe2ee' : '#f2a33a'); }
+    } else if ((k === G_PATH || k === G_SAND) && r() < .22) { const l = k === G_SAND; dot(x, y, l ? '#fff8e2' : '#a89a94', 2, 1); dot(x, y + 1, l ? '#d2ab70' : '#7d6a62', 2, 1); }
+    else if (k === G_WATER && y < 700 && !win && r() < .8 && kind[y * cw + Math.min(cw - 1, x + 6)] === G_GRASS) { for (let j = 0; j < 4; j++) dot(x + j * 2, y - 5 - j % 2 * 3, j % 2 ? '#3f8a5a' : '#5fa963', 1, 8 + j % 2 * 2); dot(x + 2, y - 9, '#8a5a35', 1, 3); }
+  }
+  if (!win) for (const [x, y] of [[33, 23], [38, 25], [35, 26], [36, 22]]) { const X = x * 16 + 3, Y = y * 16 + 5; dot(X + 1, Y, '#3f8f5a', 9, 5); dot(X, Y + 1, '#3f8f5a', 11, 3); dot(X + 2, Y + 1, '#6cba62', 5, 2); dot(X + 6, Y + 2, '#4ba4c8', 5, 1); if (x % 2 && season < 2) { dot(X + 3, Y - 2, '#ffb3cf', 4, 3); dot(X + 4, Y - 3, '#ffe1ec', 2, 3); } }
+  groundImg = c;
+}
+
+// With more players the house grows one tile wider for each of them. The door stays put.
+const HOUSE_X = [9, 9, 8, 8];
+function setCrew(n) {
+  const b = BUILDINGS[0]; b.x = HOUSE_X[n - 1]; b.w = 4 + n + (n === 1 ? 0 : 0);
+  b.w = 5 + (n - 1);
+  for (const p of PROPS) if (p.t === 'bush') p.off = p.y > b.y - b.dy && p.y <= b.y && p.x >= b.x && p.x < b.x + b.w;
+  laySolids(); if (ART.house) houseArt(seasonShown === 3);
+}
