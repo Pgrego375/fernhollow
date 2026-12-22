@@ -2,7 +2,7 @@
 const W = 72, H = 56;
 const G_GRASS = 0, G_PATH = 1, G_WATER = 2, G_SAND = 3, G_STONE = 4, G_WOOD = 5, G_GRAVEL = 6;
 const riverX = y => 46.5 + 2 * Math.sin(y / 7);
-const FIELD = { x0: 3, y0: 10, x1: 42, y1: 31 };              // where you may till and build
+const FIELD = { x0: 3, y0: 5, x1: 42, y1: 31 };              // where you may till and build
 const PASTURE = { x0: 21, y0: 10, x1: 38, y1: 15 };           // where the animals roam
 const QUARRY = { x0: 3, y0: 4, x1: 22, y1: 12 };             // where ore turns up, on the hilltop map
 const HILL = { x0: 52, x1: 69, y0: 1, y1: 6 };                // the hill north of the village
@@ -12,6 +12,7 @@ const HILL_W = 26, HILL_H = 18, HILL_STAIRS = 12;
 const CAVE_AT = [39, 2];                                       // the cave mouth, up and to the right of the barn
 const onCaveRoute = (x, y) => (x >= 36 && x <= 42 && y <= 4) || (x >= 40 && x <= 41 && y <= 17);
 
+const inWall = (x, y) => x < 2 || y < 2 || x > W - 3;           // the rock wall around the valley
 const terrain = new Uint8Array(W * H);
 const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
 (function layTerrain() {
@@ -84,7 +85,7 @@ const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
 const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, hill: { w: HILL_W, h: HILL_H, solid: new Uint8Array(HILL_W * HILL_H) }, cave: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) } };
 function laySolids() {
   const L = LOCS.out, put = (x, y) => { L.solid[y * W + x] = 1; }; L.solid.fill(0);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || x < 1 || y < 2 || x > W - 2) put(x, y);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || inWall(x, y)) put(x, y);
   for (let y = HILL.y0; y <= HILL.y1; y++) for (let x = HILL.x0; x <= HILL.x1; x++) if (y < 4 || x < GATE_X || x > GATE_X + 1) put(x, y);
   for (const b of BUILDINGS) { for (let y = b.y - b.dy + 1; y <= b.y; y++) for (let x = b.x; x < b.x + b.w; x++) put(x, y); }
   for (const p of PROPS) if (p.solid && !p.off) put(p.x, p.y);
@@ -103,7 +104,7 @@ function freshObjects() {
   const free = (x, y) => !o[x + ',' + y] && !LOCS.out.solid[y * W + x] && ground(x, y) === G_GRASS;
   const doorway = (x, y) => BUILDINGS.some(b => Math.abs(b.door - x) <= 2 && y > b.y && y <= b.y + 2);
   const nearPath = (x, y) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => { const g = ground(x + a, y + b); return g === G_PATH || g === G_STONE; });
-  const put = (x, y, v) => { if (free(x, y) && !doorway(x, y) && !onCaveRoute(x, y) && !isSignTile(x, y) && !onHill(x, y)) o[x + ',' + y] = v; };
+  const put = (x, y, v) => { if (free(x, y) && !inWall(x, y) && !doorway(x, y) && !onCaveRoute(x, y) && !isSignTile(x, y) && !onHill(x, y)) o[x + ',' + y] = v; };
   const tree = () => ({ t: 'tree', k: r() < .3 ? 'pine' : 'oak', v: r() * 6 | 0, hp: 6, g: 4 });
   for (let y = 2; y < 45; y++) for (let x = 1; x < W - 1; x++) {
     if (ground(x, y) !== G_GRASS) continue;
@@ -163,6 +164,24 @@ function paintCliff(g, season) {
   }
   for (let i = 0; i < 90; i++) { const x = x0 + 40 + hash(i, 4) * (w - 80) | 0, y = 18 + hash(i, 5) * 18 | 0; g.fillStyle = i % 3 ? gr[3] : gr[0]; g.fillRect(x, y, 1, 3); g.fillRect(x + 2, y + 1, 1, 2); }
   stairway(g, GATE_X * 16 + 2, 64, 28, top - 64);
+}
+function paintWalls(g, season) {
+  const gr = GRASS[season], pw = W * 16, ph = H * 16, face = makeCanvas(pw, ph), f = face.getContext('2d');
+  rockFace(f, 0, 0, pw, 40, 61); rockFace(f, 0, 0, 40, ph, 62); rockFace(f, pw - 40, 0, 40, ph, 63);
+  const wet = (x, y) => ground(x >> 4, y >> 4) === G_WATER, rim = (x, y, w, h) => { g.fillStyle = gr[0]; g.fillRect(x, y, w, h); };
+  const piece = (x, y, w, h) => g.drawImage(face, x, y, w, h, x, y, w, h);
+  for (let y = 0; y < ph; y += 2) {                // the two sides, down to the sea
+    for (const left of [true, false]) {
+      const d = 28 + Math.round(noise(y / 11, left ? 1 : 2, 64) * 8), x = left ? 0 : pw - d;
+      if (wet(left ? 8 : pw - 8, y)) continue;
+      piece(x, y, d, 2); g.fillStyle = INK; g.fillRect(left ? d : x - 2, y, 2, 2); rim(left ? d - 3 : x, y, 3, 2); g.fillStyle = 'rgba(42,31,61,.3)'; g.fillRect(left ? d + 2 : x - 5, y, 3, 2);
+    }
+  }
+  for (let x = 0; x < pw; x += 2) {                // the far side, with a gap where the river comes through
+    const d = 27 + Math.round(noise(x / 11, 3, 65) * 9), side = x < 30 || x > pw - 32;
+    if (wet(x, 8)) continue;
+    piece(x, 0, 2, side ? 32 : d); rim(x, 0, 2, 3); if (side) continue; g.fillStyle = INK; g.fillRect(x, d, 2, 2); g.fillStyle = 'rgba(42,31,61,.3)'; g.fillRect(x, d + 2, 2, 3);
+  }
 }
 function paintHilltop(season) {
   const pw = HILL_W * 16, ph = HILL_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), gr = GRASS[season], grav = season === 3 ? ['#b9c2cc', '#cdd6de', '#dfe6ec'] : ['#87808c', '#9a939c', '#aea7ac'];
@@ -254,6 +273,7 @@ function paintGround(season) {
     }
   }
   paintCliff(g, season);
+  paintWalls(g, season);
   hillImg = paintHilltop(season);
   if (!win) for (const [x, y] of [[33, 23], [38, 25], [35, 26], [36, 22]]) { const X = x * 16 + 3, Y = y * 16 + 5; dot(X + 1, Y, '#3f8f5a', 9, 5); dot(X, Y + 1, '#3f8f5a', 11, 3); dot(X + 2, Y + 1, '#6cba62', 5, 2); dot(X + 6, Y + 2, '#4ba4c8', 5, 1); if (x % 2 && season < 2) { dot(X + 3, Y - 2, '#ffb3cf', 4, 3); dot(X + 4, Y - 3, '#ffe1ec', 2, 3); } }
   groundImg = c;

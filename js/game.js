@@ -23,6 +23,7 @@ function newState(opts) {
 
 // Brings a farm saved by an earlier version up to date. Nothing the player owns is lost.
 function migrate(s) {
+  for (const k in s.obj || {}) { const [x, y] = k.split(',').map(Number); if (inWall(x, y)) delete s.obj[k]; }
   if (s.v < 2) {
     const order = ['plant', 'water', 'meet', 'fish', 'ship', 'coop', 'hen', 'tool', 'cook', 'friend', 'barn', 'species', 'rich']; s.done = order.slice(0, s.goal); delete s.goal;
     Object.assign(s, { hp: 100, water: CAN_HOLDS[s.tools.can], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0 }); Object.assign(s.stats, { smelted: 0, spiders: 0, brood: 0, furnished: 0 });
@@ -83,7 +84,9 @@ function puff(x, y, col, n = 6, pow = 26) { for (let i = 0; i < n; i++) fx.push(
 const heart = (x, y) => { for (let i = 0; i < 3; i++) fx.push({ x: x + i * 6 - 6, y: y - i % 2 * 4, vx: 0, vy: -14, g: 0, life: .9, t: -i * .1, heart: 1 }); };
 
 // ---------- what the player can do with a tile ----------
-const inField = (x, y) => S.loc === 'out' && x >= FIELD.x0 && x <= FIELD.x1 && y >= FIELD.y0 && y <= FIELD.y1 && !(x >= 20 && x <= 39 && y <= 16);
+const inField = (x, y) => S.loc === 'out' && x >= FIELD.x0 && x <= FIELD.x1 && y >= FIELD.y0 && y <= FIELD.y1 && !(x >= 20 && x <= 39 && y <= 16) && !behindRoof(x, y);
+// Not where a roof would hide it, and not on a doorstep.
+const behindRoof = (x, y) => BUILDINGS.some(b => (x >= b.x && x < b.x + b.w && y <= b.y && y >= b.y - 3) || (y === b.y + 1 && (x === b.door || (b.id === 'barn' && x === b.door + 1))));
 const tillable = (x, y) => inField(x, y) && ground(x, y) === G_GRASS && !solidAt(x, y) && !objAt(x, y) && !S.soil[K(x, y)];
 const ripe = s => s && s.c && s.c.a >= CROPS[s.c.id].days;
 const stageOf = c => { const d = CROPS[c.id].days; return c.a >= d ? 4 : c.a === 0 ? 0 : Math.max(1, Math.min(3, Math.floor(c.a / d * 4))); };
@@ -96,6 +99,12 @@ function intent(x, y) {
   if (S.loc === 'hill') {
     if (y >= HILL_H - 2 && (x === HILL_STAIRS || x === HILL_STAIRS + 1)) return { label: 'Go down', far: 1, run: () => travel('gate') };
     const o = S.hill[key]; return o && ORES.includes(o.t) && h === 'pick' ? { label: 'Mine', far: 1, run: () => hit(x, y, o) } : null;
+  }
+  if (PENS[S.loc]) {
+    const d = penDoor(S.loc), id = S.loc;
+    if (y >= PENS[id].h - 1 && (x === d || x === d + 1)) return { label: 'Go out', far: 1, run: () => travel('leave_' + id) };
+    if (y <= 3 || (y === PEN_BOARD_Y && (x === d || x === d + 1))) return { label: 'Names', far: 1, run: () => { Sound.play('ui'); UI.open(id); } };
+    return null;
   }
   if (!out) {
     if (x === DOOR_X && y >= houseDims().h - 1) return { label: 'Go out', far: 1, run: () => travel('out') };
@@ -116,7 +125,7 @@ function intent(x, y) {
   const b = BUILDINGS.find(b => (x === b.door || x === b.door + (b.id === 'barn' ? 1 : 0)) && y === b.y);
   if (b) {
     if (b.id === 'house') return { label: 'Go in', far: 1, run: () => travel('house') };
-    if (b.id === 'coop' || b.id === 'barn') return { label: S.built[b.id] ? 'Look in' : 'Repair', far: 1, run: () => UI.open(b.id) };
+    if (b.id === 'coop' || b.id === 'barn') return { label: S.built[b.id] ? 'Go in' : 'Repair', far: 1, run: () => S.built[b.id] ? travel(b.id) : UI.open(b.id) };
     return { label: 'Knock', far: 1, run: () => { const open = S.time >= 480 && S.time < 1260; if (!open) { UI.toast(`Nobody answers. ${PEOPLE[b.owner].n} is around from 8 AM to 9 PM.`); Sound.play('no'); } else if (PEOPLE[b.owner].shop) UI.open('shop', b.owner); else UI.talk(b.owner); } };
   }
   const p = PROPS.find(p => p.x === x && p.y === y);
@@ -222,7 +231,7 @@ function fillTrough() {
   const need = Math.max(8, S.animals.length * 2) - S.trough, n = Math.min(need, count('hay'));
   if (n > 0) { take('hay', n); S.trough += n; Sound.play('till'); UI.toast(`The trough holds ${S.trough} hay.`); } else UI.toast(need <= 0 ? `The trough is full, with ${S.trough} hay.` : `The trough holds ${S.trough} hay. Bram sells more.`);
 }
-function collect(c) { const a = c.a, A = ANIMALS[a.type]; if (!give(A.gives, a.love > 55 && Math.random() < a.love / 160 ? 2 : 1)) return; a.ready = false; a.love = Math.min(100, a.love + 2); c.wait = 2; heart(c.x, c.y - 16); Sound.play(a.type); }
+function collect(c) { const a = c.a, A = ANIMALS[a.type]; a.next ||= dropSize(a); if (!give(A.gives, a.next)) return; delete a.next; a.ready = false; a.love = Math.min(100, a.love + 2); c.wait = 2; heart(c.x, c.y - 16); Sound.play(a.type); }
 function buyAnimal(type) {
   const A = ANIMALS[type]; if (S.gold < A.cost) return; spend(A.cost);
   const used = S.animals.map(a => a.name), name = pickOf(PET_NAMES.filter(n => !used.includes(n))) || 'Friend';
@@ -297,7 +306,7 @@ function updateCreatures(dt) {
 
 // ---------- days ----------
 function travel(loc) {
-  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (loc === 'cave') { enterCave(); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && b[0].startsWith('sword'))) UI.toast('Something is moving in here. Sunniva sells swords.'); } else if (loc === 'hill') { P.x = (HILL_STAIRS + 1) * 16; P.y = 15 * 16; P.dir = 1; } else if (loc === 'gate') { S.loc = 'out'; P.x = (GATE_X + 1) * 16; P.y = 4 * 16 + 11; P.dir = 0; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
+  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (loc === 'cave') { enterCave(); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && b[0].startsWith('sword'))) UI.toast('Something is moving in here. Sunniva sells swords.'); } else if (loc === 'hill') { P.x = (HILL_STAIRS + 1) * 16; P.y = 15 * 16; P.dir = 1; } else if (loc === 'gate') { S.loc = 'out'; P.x = (GATE_X + 1) * 16; P.y = 4 * 16 + 11; P.dir = 0; } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
 }
 function askSleep() { if (Co.on) return UI.ask('Go to bed? The day ends when everyone is asleep.', [['Sleep', () => Co.sleep(true)], ['Stay up']]); UI.ask('Go to bed? This ends the day and saves your farm.', [['Sleep', () => endDay(false)], ['Stay up']]); }
 function rollWeather(se) { return Math.random() < [.24, .16, .28, .4][se] ? (se === 3 ? 'snow' : 'rain') : 'sun'; }
@@ -402,6 +411,7 @@ function move(dt) {
   const before = Math.floor(P.anim); P.anim += dt * 8 * Math.min(1, len + .2); if (Math.floor(P.anim) !== before && Math.floor(P.anim) % 2) Sound.play('step');
   if (S.loc === 'house' && P.y > (houseDims().h - .65) * 16) travel('out');
   if (S.loc === 'hill' && P.y > (HILL_H - .65) * 16) travel('gate');
+  if (PENS[S.loc] && P.y > (PENS[S.loc].h - .65) * 16) travel('leave_' + S.loc);
 }
 function target() {      // the tile the action button works on
   const [a, b] = DIR[P.dir], fx = Math.floor((P.x + a * 13) / 16), fy = Math.floor((P.y - 3 + b * 13) / 16), px = Math.floor(P.x / 16), py = Math.floor((P.y - 2) / 16);
@@ -424,7 +434,7 @@ function tapWorld(wx, wy) {
   if (it?.label === 'Eat' && Math.hypot(wx - P.x, wy - P.y + 10) > 16) it = null;
   // Tall things: a tap on a roof, a treetop or someone's head means the tile they stand on.
   if (!it?.far) { const n = npcs.find(n => !n.hidden && S.loc === 'out' && Math.abs(n.x - wx) < 9 && wy < n.y + 2 && wy > n.y - 30); if (n) { x = Math.floor(n.x / 16); y = Math.floor((n.y - 2) / 16); it = intent(x, y); } }
-  const cr = critterAt(wx, wy); if (cr && (needsPet(cr) || cr.a?.ready) && held() !== 'rod') { x = Math.floor(cr.x / 16); y = Math.floor((cr.y - 4) / 16); it = intent(x, y); cr.wait = 6; cr.to = null; }
+  const cr = critterAt(wx, wy); if (cr?.a) tagged = { c: cr, until: T + 2.5 }; if (cr && (needsPet(cr) || cr.a?.ready) && held() !== 'rod') { x = Math.floor(cr.x / 16); y = Math.floor((cr.y - 4) / 16); it = intent(x, y); cr.wait = 6; cr.to = null; }
   if (S.loc === 'out' && wy < 46 && wx > (CAVE_AT[0] - 2) * 16 && wx < (CAVE_AT[0] + 3) * 16 + 16 && y < 3) { x = CAVE_AT[0]; y = CAVE_AT[1]; it = intent(x, y); }
   if (S.loc === 'out' && !it?.far && x >= 17 && x <= 18 && y >= 8 && y <= 9) { y = 10; it = intent(x, y); }
   if (S.loc === 'out' && !it?.far && isSignTile(x, y + 1)) { y++; it = intent(x, y); }
