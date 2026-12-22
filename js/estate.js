@@ -66,8 +66,8 @@ function paintGrove(season) {
   const pw = GROVE_W * 16, ph = GROVE_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), gr = GRASS[season], r = rng(515);
   const rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
   rect(0, 0, pw, ph, gr[1]);
-  for (let y = 0; y < ph; y += 4) for (let x = 0; x < pw; x += 4) { const n = noise(x / 40, y / 40, 71); if (n < .42) rect(x, y, 4, 4, gr[0]); else if (n > .64) rect(x, y, 4, 4, gr[2]); }
-  for (let i = 0; i < 700; i++) { const x = r() * pw | 0, y = r() * ph | 0; rect(x, y, 1, 3, gr[3]); if (i % 9 === 0 && season !== 3) rect(x, y, 2, 2, ['#f7e6f0', '#ffd86a', '#c9a0f0'][i % 3]); }
+  for (let y = 0; y < ph; y += 2) for (let x = 0; x < pw; x += 2) { const n = noise(x / 34, y / 30, 71) * .65 + noise(x / 11, y / 9, 73) * .35 + (hash(x >> 1, y >> 1, 6) - .5) * .07; if (n < .4) rect(x, y, 2, 2, gr[0]); else if (n > .6) rect(x, y, 2, 2, gr[2]); }
+  meadow(g, pw, ph, season, () => true, 515);
   for (let x = 4 * 16; x < pw; x += 2) rect(x, GROVE_EXIT * 16 + 3 + (noise(x / 9, 0, 72) * 5 | 0), 2, 24, '#b98f5f');
   const exit = y => y > (GROVE_EXIT - 1) * 16 && y < (GROVE_EXIT + 3) * 16;
   const trees = [];      // a thick ring of trees, with a gap for the path

@@ -75,7 +75,8 @@ function render() {
       if (o.t === 'tree') {
         if (o.g < 2) { add(Y + 12, () => g.drawImage(ART.sapling[0], X - 2 + jig, Y - 9)); continue; } if (o.g < 4) { add(Y + 12, () => g.drawImage(ART.sapling[1], X - 2 + jig, Y - 9)); continue; }
         const im = o.k === 'pine' ? ART.pine[o.v % 3] : ART.oak[o.v % 6]; sh(26, X + 8, Y + 13); const behind = Math.abs(P.x - X - 8) < 17 && P.y < Y + 9 && P.y > Y - 34;
-        add(Y + 14, () => { if (behind) g.globalAlpha = .5; g.drawImage(im, X - 12 + jig, Y - 38); g.globalAlpha = 1; });
+        add(Y + 14, () => { if (behind) g.globalAlpha = .5; drawTree(g, im, X - 12 + jig, Y - 38, x * 1.7 + y); g.globalAlpha = 1; });
+        if (Math.random() < .0016 && S.time < 1200) fx.push({ x: X + 8 + rnd(-13, 13), y: Y - 24 + rnd(-8, 8), vx: rnd(-9, 3), vy: rnd(9, 16), life: rnd(1.6, 2.6), t: 0, leaf: 1, c: o.k === 'pine' && season() !== 3 ? '#5f9a5c' : pickOf(FOLIAGE[season()].oak[0].slice(1)) });
       } else {
         const im = { shrub: ART.bush[o.v || 0], rock: ART.rock[o.v || 0], copper: ART.copperRock, gem: ART.gemRock, coal: ART.coalRock, weed: ART.weed[o.v || 0], log: ART.log }[o.t];
         if (im) { if (o.t !== 'weed') sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); }
@@ -249,3 +250,11 @@ function drawFx(g, f) {
   else { g.fillStyle = f.c; g.fillRect(x, y, f.s, f.s); }
 }
 PROPS.fence = new Set(PROPS.filter(p => p.t === 'fence').map(p => K(p.x, p.y)));
+
+// The crown leans with a slow breeze while the trunk stays put, and now and then a leaf glints in the sun.
+function drawTree(g, im, x, y, seed) {
+  const gust = Math.sin(T * 1.3 + seed) + Math.sin(T * .47 + seed * .3), lean = gust > .8 ? 1 : gust < -.9 ? -1 : 0;
+  g.drawImage(im, 0, 0, 40, 18, x + lean, y, 40, 18); g.drawImage(im, 0, 18, 40, 20, x + Math.round(lean * .5), y + 18, 40, 20); g.drawImage(im, 0, 38, 40, 16, x, y + 38, 40, 16);
+  const t = (T * .45 + hash(seed | 0, 3)) % 3;
+  if (t < .35 && S.time < 1100 && S.weather === 'sun') { const k = (T * .45 / 3 + seed) | 0, gx = x + 9 + (hash(k, seed | 0) * 15 | 0), gy = y + 8 + (hash(seed | 0, k) * 18 | 0); g.fillStyle = '#fffbe0'; g.fillRect(gx, gy - 1, 1, 3); g.fillRect(gx - 1, gy, 3, 1); }
+}

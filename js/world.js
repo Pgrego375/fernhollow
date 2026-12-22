@@ -164,6 +164,32 @@ function findPath(sx, sy, tx, ty, near) {
   return { path: out.reverse(), reached: bestD === 0 };
 }
 
+// Meadow detail: slanting blades of light, little tufts and flowers with soft shadows. isGrass keeps it off paths and water.
+function meadow(g, w, h, season, isGrass, seed) {
+  const gr = GRASS[season], r = rng(seed), dot = (x, y, col, a = 1, b = 1) => { g.fillStyle = col; g.fillRect(x, y, a, b); };
+  const blade = ['#c4e65a', '#b4da52', '#ecd574', '#ffffff'][season], shade = mix(gr[0], INK, .1), snow = season === 3;
+  const clear = (x, y) => x > 6 && y > 8 && x < w - 8 && y < h - 6 && isGrass(x - 4, y - 5) && isGrass(x + 6, y + 3) && isGrass(x + 6, y - 5) && isGrass(x - 4, y + 3);
+  const area = w * h;
+  for (let i = 0; i < area / 150; i++) {      // blades, two or three side by side
+    const x = r() * w | 0, y = r() * h | 0; if (!clear(x, y)) continue;
+    const lit = noise(x / 40, y / 40, 21) > .46, col = lit ? blade : gr[3], n = 1 + (r() * 3 | 0);
+    for (let k = 0; k < n; k++) { const bx = x + k * 3, by = y + (k % 2), len = 2 + (r() * 3 | 0); for (let j = 0; j < len; j++) { dot(bx - j + 1, by - j + 1, shade); dot(bx - j, by - j, j === len - 1 ? blade : col, 1, 1); if (j < len - 1) dot(bx - j + 1, by - j, col); } }
+  }
+  for (let i = 0; i < area / 900; i++) {      // tufts
+    const x = r() * w | 0, y = r() * h | 0; if (!clear(x, y)) continue;
+    const dk = mix(gr[0], INK, .2); dot(x, y - 3, dk, 1, 2); dot(x + 1, y - 1, dk, 1, 2); dot(x + 2, y, dk); dot(x + 3, y - 2, dk, 1, 2); dot(x + 4, y - 4, dk, 1, 2); dot(x + 2, y - 3, blade, 1, 2);
+  }
+  if (snow) { for (let i = 0; i < area / 1400; i++) { const x = r() * w | 0, y = r() * h | 0; if (clear(x, y)) { dot(x, y, '#ffffff', 2, 2); dot(x, y + 2, '#c2d4e2', 2, 1); } } return; }
+  const big = [['#ffffff', '#f2a33a'], ['#ff9a3a', '#ffe07a'], ['#ffd9ea', '#f2c13a'], ['#ffe45a', '#e8862a']], tiny = ['#ff9ac8', '#7fd0ff', '#ffffff', '#ff9a3a', '#d6a8ff'];
+  for (let i = 0; i < area / 1500; i++) {      // flowers gather in loose patches
+    const x = r() * w | 0, y = r() * h | 0, q = r(); if (!clear(x, y) || noise(x / 70, y / 70, 33) < .44) continue;
+    if (q < .45) {
+      const [petal, heart] = big[season === 2 ? (q < .3 ? 1 : 3) : q * 8.8 | 0];
+      dot(x - 2, y + 2, mix(gr[0], INK, .22), 6, 2); dot(x - 1, y - 3, petal, 3, 6); dot(x - 3, y - 1, petal, 7, 2); dot(x - 2, y - 2, petal, 5, 4); dot(x - 1, y - 1, heart, 3, 2); dot(x, y - 1, '#fff6d0');
+    } else for (let k = 0; k < 2 + (q * 7 | 0) % 2; k++) { const fx = x + (k * 5 | 0) - 3, fy = y + (hash(i, k) * 6 | 0) - 3, c = tiny[(i + k) % 5]; dot(fx, fy + 2, mix(gr[0], INK, .18), 2, 1); dot(fx, fy, c, 2, 2); }
+  }
+}
+
 // Paints the whole outdoor ground once per season. Tile shapes are blended and warped so edges look natural.
 let groundImg = null, houseImg = null;
 const rockFace = (g, x0, y0, w, h, seed) => {       // layered stone, lit from above
@@ -231,8 +257,8 @@ function paintGround(season) {
     const i = y * cw + x, k = kind[i], h = hash(x, y, 1); let o;
     const up = d => y >= d ? kind[i - d * cw] : k, sideDiff = (x && kind[i - 1] !== k) || (x < cw - 1 && kind[i + 1] !== k) || (y && kind[i - cw] !== k) || (y < ch - 1 && kind[i + cw] !== k);
     if (k === G_GRASS) {
-      const n = noise(x / 46, y / 46, 2) * .7 + noise(x / 15, y / 15, 3) * .3; let l = n < .4 ? 0 : n < .6 ? 1 : 2;
-      if (h > .986) l = 3; else if (h < .03) l = Math.max(0, l - 1);
+      const n = noise(x / 34, y / 30, 2) * .65 + noise(x / 11, y / 9, 3) * .35 + (hash(x >> 1, y >> 1, 6) - .5) * .07; let l = n < .4 ? 0 : n < .6 ? 1 : 2;      // layered greens with ragged edges
+      if (h > .975) l = Math.min(3, l + 1); else if (h < .03) l = Math.max(0, l - 1);
       if (sideDiff) l = 0; o = gr[l];
     } else if (k === G_PATH) {
       const n = noise(x / 7, y / 7, 4); let l = n < .32 ? 0 : n < .72 ? 1 : 2; if (h > .985) l = 3; if (h < .015) l = 0;
@@ -262,16 +288,12 @@ function paintGround(season) {
   g.putImageData(im, 0, 0);
   // Grass tufts, flowers, pebbles and reeds, scattered on top.
   const r = rng(77 + season), dot = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  const petals = [['#ffffff', '#ffd9ea', '#ffe98a'], ['#ffe98a', '#ff9d8a', '#ffffff'], ['#e8703a', '#c94a3a', '#f8c25c'], ['#ffffff', '#ffffff', '#ffffff']][season];
   for (let i = 0; i < 5200; i++) {
     const x = 3 + r() * (cw - 6) | 0, y = 3 + r() * (ch - 6) | 0, k = kind[y * cw + x];
-    if (k === G_GRASS && kind[(y + 2) * cw + x + 2] === G_GRASS) {
-      const q = r();
-      if (q < .75) { const d = GRASS[season][0], l = GRASS[season][3], dk = mix(d, INK, .13); dot(x, y, dk, 1, 2); dot(x + 2, y, dk, 1, 2); dot(x + 1, y - 1, l, 1, 2); }
-      else if (noise(x / 60, y / 60, 12) > .5) { const p = petals[r() * 3 | 0]; dot(x, y - 1, p, 3, 1); dot(x + 1, y - 2, p, 1, 3); dot(x + 1, y - 1, season === 3 ? '#cfe2ee' : '#f2a33a'); }
-    } else if ((k === G_PATH || k === G_SAND) && r() < .22) { const l = k === G_SAND; dot(x, y, l ? '#fff8e2' : '#a89a94', 2, 1); dot(x, y + 1, l ? '#d2ab70' : '#7d6a62', 2, 1); }
+    if ((k === G_PATH || k === G_SAND) && r() < .22) { const l = k === G_SAND; dot(x, y, l ? '#fff8e2' : '#a89a94', 2, 1); dot(x, y + 1, l ? '#d2ab70' : '#7d6a62', 2, 1); }
     else if (k === G_WATER && y < 700 && !win && r() < .8 && kind[y * cw + Math.min(cw - 1, x + 6)] === G_GRASS) { for (let j = 0; j < 4; j++) dot(x + j * 2, y - 5 - j % 2 * 3, j % 2 ? '#3f8a5a' : '#5fa963', 1, 8 + j % 2 * 2); dot(x + 2, y - 9, '#8a5a35', 1, 3); }
   }
+  meadow(g, cw, ch, season, (x, y) => kind[y * cw + x] === G_GRASS, 91 + season);
   { // the village square: a brick border, rings and spokes around the fountain
     const cx = 61 * 16, cy = 17 * 16 + 6, brick = win ? ['#b9b2bd', '#d3ced8'] : ['#b9705a', '#d08a6c'], light = win ? '#eceaf0' : '#e6dccb', dark = win ? '#9c96a8' : '#857d90';
     for (let y = 14 * 16; y < 22 * 16; y++) for (let x = 55 * 16; x < 67 * 16; x++) {

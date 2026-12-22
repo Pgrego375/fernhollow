@@ -86,9 +86,12 @@ const FOLIAGE = [
   { oak: [['#6d8ba3', '#9dbccd', '#d0e2ea', '#f8fcfd'], ['#7a8fae', '#a9bfd4', '#d6e3ee', '#fbfdff']], pine: ['#2f5a66', '#5f8b95', '#c3dae2', '#f8fcfd'], bush: ['#6d8ba3', '#9dbccd', '#d0e2ea', '#f8fcfd'] }
 ];
 const GRASS = [
-  ['#67ab55', '#76ba5c', '#86c765', '#9dd673'], ['#549a4e', '#62a953', '#72b75b', '#8cc968'],
-  ['#ab9146', '#bca04c', '#ccb157', '#dcc56a'], ['#cfdfe9', '#dfebf1', '#edf5f8', '#ffffff']
+  ['#55a140', '#68b23c', '#7cc040', '#a6d84e'], ['#44913d', '#56a23a', '#69b13e', '#92ca4a'],
+  ['#a58c38', '#b79e40', '#c9b14c', '#e0ca62'], ['#cfdfe9', '#dfebf1', '#edf5f8', '#ffffff']
 ];
+
+// a rim of sunlight along the top left of a crown
+function warmEdge(s) { const lit = []; for (let y = 0; y < 40; y++) for (let x = 0; x < s.w; x++) if (s.get(x, y) && (!s.get(x, y - 1) || !s.get(x - 2, y - 1)) && x < s.w * .7) lit.push([x, y]); for (const [x, y] of lit) s.px(x, y, mix(s.get(x, y), '#fff2a0', .42)); }
 
 function treeSprite(kind, pal, seed) {
   const r = rng(seed * 97 + 5), s = new Sp(40, 54);
@@ -111,7 +114,12 @@ function treeSprite(kind, pal, seed) {
     const c = [[20, 21, 13]];
     for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r() * .6; c.push([20 + Math.cos(a) * (9 + r() * 2), 21 + Math.sin(a) * (8 + r() * 2.5), 7 + r() * 2]); }
     s.blob(c, pal, seed, .2);
+    for (let i = 0; i < 46; i++) {      // clumps of leaves that catch the light
+      const x = 6 + r() * 28 | 0, y = 4 + r() * 32 | 0; if (!s.get(x, y) || !s.get(x + 2, y + 1)) continue;
+      const lit = (20 - x) * .5 + (22 - y) > 2; s.px(x, y, lit ? mix(pal[3], '#fff6b0', .45) : pal[0]).px(x + 1, y, lit ? pal[3] : pal[0]).px(x, y + 1, lit ? pal[3] : pal[1]);
+    }
   }
+  warmEdge(s);
   return s.outline().canvas();
 }
 
@@ -453,6 +461,10 @@ function buildSeason(season) {
   ART.season = season;
   ART.oak = []; for (let i = 0; i < 6; i++) ART.oak.push(treeSprite('oak', F.oak[i % 3 === 2 ? F.oak.length - 1 : 0], i + 1));
   if (season === 2) ART.oak = [0, 1, 2, 0, 1, 2].map((p, i) => treeSprite('oak', F.oak[p], i + 1));
+  if (season < 2) for (const i of [1, 4]) {      // blossom in spring, red fruit in summer
+    const g = ART.oak[i].getContext('2d'), r = rng(i * 53 + season), px = g.getImageData(0, 0, 40, 54).data;
+    for (let n = 0, tries = 0; n < 9 && tries < 200; tries++) { const x = 8 + r() * 23 | 0, y = 7 + r() * 27 | 0; if (!px[(y * 40 + x) * 4 + 3] || !px[((y + 2) * 40 + x + 2) * 4 + 3]) continue; n++; g.fillStyle = season ? '#b8283a' : '#ffd6e6'; g.fillRect(x, y, 3, 3); g.fillStyle = season ? '#ff8a7a' : '#ffffff'; g.fillRect(x, y, 2, 1); g.fillStyle = season ? '#7a1830' : '#f2a0c0'; g.fillRect(x + 1, y + 2, 2, 1); }
+  }
   ART.pine = [1, 2, 3].map(i => treeSprite('pine', F.pine, i));
   ART.sapling = [0, 1].map(k => { const s = new Sp(20, 24); s.rect(9, 14, 2, 9, WOOD[1]).blob(k ? [[10, 9, 6], [6, 12, 4], [14, 12, 4]] : [[10, 13, 3.6]], F.bush, 3); return s.outline().canvas(); });
   ART.bush = [1, 2].map(i => { const s = new Sp(24, 18); s.blob([[7, 11, 5.5], [16, 11, 5.5], [12, 8, 6]], F.bush, i * 5); if (season < 2) for (let k = 0; k < 5; k++) { const x = 5 + hash(k, i) * 14 | 0, y = 5 + hash(k, i, 3) * 8 | 0; s.px(x, y, season ? '#ff8a8a' : '#ffffff').px(x + 1, y, season ? '#e04a5a' : '#ffd0e0'); } return s.outline().canvas(); });
