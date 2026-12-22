@@ -42,6 +42,7 @@ function ambientLight() {
   if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : S.loc === 'cave3' ? '#77484a' : '#6a3c68';
   if (S.loc === 'hall') return '#8a80b4';
   if (S.loc === 'arena') return '#fff0dc';
+  if (S.loc === 'race') return '#ffffff';
   if (S.loc === 'house') return mix('#ffffff', '#a391bd', clamp((S.time - 1080) / 150, 0, 1));
   let c = TINT[TINT.length - 1][1]; for (let i = 1; i < TINT.length; i++) if (S.time < TINT[i][0]) { const [a, x] = TINT[i - 1], [b, y] = TINT[i]; c = mix(x, y, clamp((S.time - a) / (b - a), 0, 1)); break; }
   if (S.weather === 'rain') c = hex(rgb(c).map((v, i) => v * [.74, .8, .92][i])); if (S.weather === 'snow') c = hex(rgb(c).map((v, i) => v * [.9, .94, 1][i])); return c;
@@ -55,7 +56,7 @@ function render() {
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
   const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = isDungeon(S.loc), hall = S.loc === 'hall', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
   g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = cave ? '#1c1430' : '#2a2138'; g.fillRect(0, 0, vw, vh);
-  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : inArena() ? paintArena() : houseImg, 0, 0);
+  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : inArena() ? paintArena() : S.loc === 'race' ? paintTrack() : houseImg, 0, 0);
   const lights = [], list = [], add = (y, f) => list.push([y, f]), sh = (w, x, y) => { const s = ART.shadow[w]; g.drawImage(s, Math.round(x - w / 2), Math.round(y - s.height / 2)); };
   const lamp = clamp((S.time - 1110) / 130, 0, 1), night = lamp > 0;
   if (out) {
@@ -122,6 +123,7 @@ function render() {
     }
     for (const n of npcs) if (!n.hidden) { const im = ART.people[n.id][n.dir][n.moving ? Math.floor(n.anim) % 4 : 0], X = Math.round(n.x), Y = Math.round(n.y); sh(14, X, Y); add(Y, () => { g.drawImage(im, X - 9, Y - 29); if (!title && (!S.people[n.id].met || (S.job && !S.jobDone && S.job.who === n.id && count(S.job.id) >= S.job.n))) { const b = Math.sin(T * 4) * 1.5 | 0; drawGlyphs(g, '!', X - 1, Y - 37 + b, '#ffd86a'); } }); }
   } else if (grove) {
+    { const X = (CAR_SPOT.x + 1) * 16, Y = CAR_SPOT.y * 16 + 16; add(Y + 8, () => { g.save(); g.translate(X, Y); g.scale(1.5, 1.5); drawCar(g, 0, 0, 0, CAR_COLS[0]); g.restore(); }); if (!S.car) labels.push({ x: X, y: Y - 14, text: `${CAR_PRICE.toLocaleString('en-US')} g` }); }
     for (const k in S.grove) { const o = S.grove[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16, jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60;
       if (o.t === 'hardtree') { sh(26, X + 8, Y + 13); const behind = Math.abs(P.x - X - 8) < 17 && P.y < Y + 9 && P.y > Y - 34; add(Y + 14, () => { if (behind) g.globalAlpha = .5; g.drawImage(ART.hardtree, X - 10 + jig, Y - 32); g.globalAlpha = 1; }); }
       else if (o.t === 'berry') { sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(ART.berry[(x + y) % 2], X - 2, Y - 3)); }
@@ -131,6 +133,8 @@ function render() {
     living(S.loc).forEach((a, i) => labels.push({ x: 32 + i * 32, y: i % 2 ? 42 : 27, text: a.name }));      // two heights so long names fit
     add(PEN_BOARD_Y * 16 + 13, () => g.drawImage(ART.board, (d + 1) * 16 - (ART.board.width >> 1), PEN_BOARD_Y * 16 + 15 - ART.board.height));
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
+  } else if (S.loc === 'race') {
+    drawRacers(g, add, labels); labels.push({ x: cx + vw / 2, y: cy + vh * .2, text: raceTitle() });
   } else if (inArena()) {
     labels.push({ x: ARENA_W * 8, y: 46, text: arenaTitle() });
     for (const x of [3, 18]) { add(13 * 16, () => drawFlame(g, x * 16 + 8, 12 * 16 + 15, x)); add(4 * 16, () => drawFlame(g, x * 16 + 8, 3 * 16 + 9, x + 4)); }
@@ -169,7 +173,7 @@ function render() {
     if (DECOR.on) { const d = houseDims(); g.fillStyle = 'rgba(255,246,220,.16)'; for (let x = 2; x < d.w - 1; x++) g.fillRect(x * 16, 48, 1, (d.h - 4) * 16); for (let y = 4; y < d.h - 1; y++) g.fillRect(16, y * 16, (d.w - 2) * 16, 1); }
   }
   // the player
-  if (!title && !DECOR.on) {
+  if (!title && !DECOR.on && S.loc !== 'race') {
     if ((cave || inArena()) && swordHeld()) add(P.y + (Math.sin(SLASH.ang) < -.3 ? -1 : 1), () => drawSlash(g));
     const blink = downed > 0 || (hurtT > 0 && Math.sin(T * 50) > 0);
     const X = Math.round(P.x), Y = Math.round(P.y) + 1, fr = P.moving ? Math.floor(P.anim) % 4 : 0, b = P.bump > 0 ? -1 : 0; sh(14, X, Y - 1);
@@ -185,6 +189,7 @@ function render() {
   // friends
   if (Co.on && !title) for (const [pid, o] of Object.entries(Co.others)) {
     const p = Co.players[pid]; if (!p || o.loc !== S.loc) continue; const X = Math.round(o.x), Y = Math.round(o.y) + 1, asleep = o.zz || p.asleep;
+    if (S.loc === 'race') { add(o.y, () => drawCar(g, o.x, o.y, o.a || 0, CAR_COLS[+pid % CAR_COLS.length])); labels.push({ x: X, y: Y - 11, text: p.name }); continue; }
     if (!asleep) sh(14, X, Y - 1);
     add(o.y, () => { if (!asleep) { g.drawImage(Co.spritesFor(p.look)[o.dir][o.m ? Math.floor(o.anim) % 4 : 0], X - 9, Y - 29); if (o.tool && o.tool !== 'cut') g.drawImage(icon(o.tool), X + (o.dir === 3 ? -20 : 3), Y - 24); else if (o.hold?.startsWith('sword') && o.loc === 'cave') g.drawImage(icon(o.hold), X + (o.dir === 3 ? -18 : 1), Y - 22); if (o.pet) g.drawImage(icon('hand'), X + DIR[o.dir][0] * 13 - 9, Y - 20 + DIR[o.dir][1] * 9); } });
     labels.push({ x: X, y: Y - (asleep ? 6 : 29), text: asleep ? p.name + ' zz' : p.name });

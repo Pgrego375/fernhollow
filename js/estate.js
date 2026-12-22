@@ -16,6 +16,7 @@ const MILL = [
 LOCS.grove = { w: GROVE_W, h: GROVE_H, solid: new Uint8Array(GROVE_W * GROVE_H) };
 const groveExit = (x, y) => x >= GROVE_W - 3 && (y === GROVE_EXIT || y === GROVE_EXIT + 1);
 for (let y = 0; y < GROVE_H; y++) for (let x = 0; x < GROVE_W; x++) if ((x < 3 || y < 3 || x > GROVE_W - 4 || y > GROVE_H - 4) && !groveExit(x, y)) LOCS.grove.solid[y * GROVE_W + x] = 1;
+for (let y = CAR_SPOT.y; y < CAR_SPOT.y + 2; y++) for (let x = CAR_SPOT.x; x < CAR_SPOT.x + 2; x++) LOCS.grove.solid[y * GROVE_W + x] = 1;
 
 // The grove grows back a little every night.
 function fillGrove(grove) {
@@ -23,13 +24,14 @@ function fillGrove(grove) {
   const add = (o, most, tries) => {
     for (let i = 0; i < 60 && tries > 0 && count(q => q.t === o.t && q.id === o.id) < most; i++) {
       const x = 4 + Math.random() * (GROVE_W - 9) | 0, y = 4 + Math.random() * (GROVE_H - 8) | 0;
-      let clear = y !== GROVE_EXIT && y !== GROVE_EXIT + 1; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (grove[K(x + a, y + b)]) clear = false;
+      let clear = y !== GROVE_EXIT && y !== GROVE_EXIT + 1 && !(y >= ROAD_Y - 1 && y <= ROAD_Y + 3); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (grove[K(x + a, y + b)]) clear = false;
       if (clear) { grove[K(x, y)] = { ...o }; tries--; }
     }
   };
   const first = !Object.keys(grove).length;
   add({ t: 'hardtree', hp: 9 }, 7, first ? 7 : 2);
-  if (se !== 3) add({ t: 'berry' }, 8, first ? 8 : 4); else add({ t: 'forage', id: 'snowdrop' }, 4, 2);
+  for (const k in grove) { const [x, y] = k.split(',').map(Number); if (grove[k].t === 'berry' || (y >= ROAD_Y - 1 && y <= ROAD_Y + 3)) delete grove[k]; }      // the road goes here now
+  if (se === 3) add({ t: 'forage', id: 'snowdrop' }, 4, 2);
   add({ t: 'forage', id: 'mushroom' }, 3, first ? 2 : 1);
   if (Math.random() < .3 || first) add({ t: 'forage', id: 'truffle' }, 1, 1);
 }
@@ -37,11 +39,16 @@ function fillGrove(grove) {
 // ---------- using them ----------
 function groveIntent(x, y, key, h) {
   if (x >= GROVE_W - 2 && (y === GROVE_EXIT || y === GROVE_EXIT + 1)) return { label: 'Go back', far: 1, run: () => travel('woodsOut') };
+  if (onCar(x, y)) return S.car ? { label: 'Drive', far: 1, run: () => travel('race') } : { label: 'Buy', far: 1, run: buyCar };
   const o = S.grove[key]; if (!o) return null;
   if (o.t === 'forage') return { label: 'Pick', far: 1, run: () => { if (give(o.id)) { delete S.grove[key]; Sound.play('pick'); } } };
   if (o.t === 'berry') return { label: 'Pick', far: 1, run: () => { if (give('wildberry', 2 + (Math.random() * 2 | 0))) { delete S.grove[key]; Sound.play('pick'); puff(x * 16 + 8, y * 16 + 8, ['#4f8f4a', '#7a3a8a'], 8); } } };
   if (o.t === 'hardtree' && h === 'axe') return { label: 'Chop', far: 1, run: () => { if (S.tools.axe < 2) { UI.toast('This wood turns a plain axe. Sunniva can make yours copper.'); Sound.play('no'); } else hit(x, y, o); } };
   return null;
+}
+function buyCar() {
+  if (S.gold < CAR_PRICE) { UI.toast(`For sale: ${CAR_PRICE.toLocaleString('en-US')} gold. You have ${Math.floor(S.gold).toLocaleString('en-US')}.`); Sound.play('no'); return; }
+  UI.ask(`Buy the car for ${CAR_PRICE.toLocaleString('en-US')} gold? Everyone on the farm can drive it.`, [['Buy it', () => { if (S.car || S.gold < CAR_PRICE) return; spend(CAR_PRICE); S.car = 1; Sound.play('goal'); UI.toast('The car is yours. Get in to drive to the race track.', 1); }], ['Not now']]);
 }
 function openWoods() {
   if (S.tools.axe < 2 || held() !== 'axe') { UI.toast(S.tools.axe < 2 ? 'A huge fallen log. A plain axe only bounces off. It would take a copper axe.' : 'Hold your axe to clear the log.'); Sound.play('no'); return; }
@@ -70,10 +77,11 @@ function paintGrove(season) {
   meadow(g, pw, ph, season, () => true, 515);
   for (let x = 4 * 16; x < pw; x += 2) rect(x, GROVE_EXIT * 16 + 3 + (noise(x / 9, 0, 72) * 5 | 0), 2, 24, '#b98f5f');
   const exit = y => y > (GROVE_EXIT - 1) * 16 && y < (GROVE_EXIT + 3) * 16;
+  { const y0 = ROAD_Y * 16 - 4; rect(0, y0 - 3, pw - 56, 46, '#d8d2c0'); rect(0, y0, pw - 58, 40, '#5c566b'); for (let x = 6; x < pw - 70; x += 24) rect(x, y0 + 19, 12, 2, '#f5d96a'); }
   const trees = [];      // a thick ring of trees, with a gap for the path
   for (let y = 24; y < ph + 16; y += 15) for (let x = 0; x < pw; x += 17) {
     const tx = x + (r() * 8 | 0) - 4, ty = y + (r() * 6 | 0) - 3, edge = tx < 34 || tx > pw - 40 || ty < 46 || ty > ph - 30;
-    if (edge && !(tx > pw - 70 && exit(ty))) trees.push([tx, ty, r() * 9 | 0]);
+    if (edge && !(tx > pw - 70 && exit(ty)) && !(tx < 60 && ty > ROAD_Y * 16 - 6 && ty < ROAD_Y * 16 + 72)) trees.push([tx, ty, r() * 9 | 0]);
   }
   for (const [x, y, v] of trees.sort((a, b) => a[1] - b[1])) { const im = v < 3 ? ART.pine[v] : ART.oak[v - 3]; g.drawImage(im, x - (im.width >> 1), y - im.height + 8); }
   return c;

@@ -95,7 +95,7 @@ const ITEMS = {
   jar:     { n: 'Preserves jar', p: 90, k: 'place', d: 'Turns one crop into jam overnight, worth over twice as much.' },
   hardwood:{ n: 'Hardwood', p: 25, d: 'Dense timber from the old trees in the grove. Needs a copper axe.' },
   glass:   { n: 'Glass pane', p: 30, d: 'Made in the furnace from stone and coal.' },
-  wildberry:{ n: 'Wild berries', p: 34, e: 16, d: 'Picked in the forest grove.' },
+  wildberry:{ n: 'Wild berries', p: 34, e: 16, d: 'Sweet and dark.' },
   truffle: { n: 'Black truffle', p: 210, e: 25, d: 'Rare. Hides among the roots in the grove.' },
   cornmeal:{ n: 'Cornmeal', p: 210, e: 30, d: 'Ground at the mill.' },
   oil:     { n: 'Sunflower oil', p: 150, d: 'Pressed at the mill.' },
@@ -136,7 +136,7 @@ const CRAFT = [
   { id: 'sprinkler', make: 1, need: [['cubar', 1], ['stone', 8]] },
   { id: 'jar', make: 1, need: [['wood', 20], ['stone', 12], ['cubar', 1]] },
   { id: 'bait', make: 5, need: [['shell', 1]] },
-  { id: 'hive', make: 1, need: [['wood', 30], ['cubar', 1], ['wildberry', 4]] }
+  { id: 'hive', make: 1, need: [['wood', 30], ['cubar', 1], ['anyberry', 4]] }
 ];
 const COOK = [
   { id: 'grilled', make: 1, need: [['anyfish', 1]] },

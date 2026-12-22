@@ -55,7 +55,7 @@ const DASH = { t: 0, cool: 0, dx: 0, dy: 0, safe: null, hit: null }, CD = { slam
 const GAPS = () => S.loc === 'hall' ? [...HALL.crevice, ...(knows('phase') ? HALL.flame : [])] : isDungeon(S.loc) ? caveGates.filter(g => g.gate === 'dash' || (g.gate === 'phase' && knows('phase'))).flatMap(g => g.tiles) : [];
 const isGap = (x, y) => GAPS().some(([a, b]) => a === x && b === y);
 function dash() {
-  if (!knows('dash') || DASH.cool > 0 || paused || FISHING || P.tool) return;
+  if (!knows('dash') || S.loc === 'race' || DASH.cool > 0 || paused || FISHING || P.tool) return;
   let [ix, iy] = Input.axis(); if (Math.hypot(ix, iy) < .1) [ix, iy] = DIR[P.dir]; const l = Math.hypot(ix, iy);
   P.path = null; Object.assign(DASH, { t: .2, cool: 1.2, dx: ix / l, dy: iy / l, safe: [P.x, P.y], hit: new Set() }); faceTo(P.x + ix * 20, P.y + iy * 20);
   if (knows('phase')) hurtT = Math.max(hurtT, .4); Sound.play('leap'); puff(P.x, P.y - 4, ['#f4f0f4', '#cfc8de'], 8);
@@ -218,7 +218,7 @@ const ABILITIES = [['dash', 'Dash', 'Shift', dash, () => DASH.cool], ['slam', 'S
 let abilShown = '';
 function heroHud() {
   const box = document.getElementById('abil'), buff = S.hero.buff && S.hero.buff.day === S.day ? BUFFS[S.hero.buff.k].n : '';
-  const show = ABILITIES.filter(([a]) => knows(a) && (a === 'dash' || isDungeon(S.loc) || S.loc === 'hall' || inArena())), lv = heroLevel(), fighting = isDungeon(S.loc) || S.loc === 'hall' || inArena();
+  const show = ABILITIES.filter(([a]) => knows(a) && S.loc !== 'race' && (a === 'dash' || isDungeon(S.loc) || S.loc === 'hall' || inArena())), lv = heroLevel(), fighting = isDungeon(S.loc) || S.loc === 'hall' || inArena();
   const sig = `${show.map(a => a[0])}|${fighting || S.hero.xp ? lv : ''}|${buff}`;
   if (sig !== abilShown) {
     abilShown = sig;

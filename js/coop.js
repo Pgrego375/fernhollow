@@ -3,7 +3,7 @@
 // Everyone runs the game themselves. Ten times a second each one sends what they changed on the
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
-  const VERSION = 15;      // bump with every release, together with the ?v= numbers in index.html
+  const VERSION = 16;      // bump with every release, together with the ?v= numbers in index.html
   const C = { VERSION, on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
   const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
@@ -94,6 +94,7 @@ const Co = (() => {
     else if (m.t === 'shot') { toAll(m, pid); shotFrom(m); }
     else if (m.t === 'blow') { toAll(m, pid); if (inArena()) arenaBlow(m.b); }
     else if (m.t === 'ko') { toAll(m); arenaKo(m.who, m.by); }
+    else if (m.t === 'race') { toAll(m, pid); raceNews(m.r, m.who); }
     else if (m.t === 'loot') { if (m.to === 0) foeLoot(m.type); else send(links.get(m.to), m); }
   }
   C.start = () => {
@@ -160,6 +161,7 @@ const Co = (() => {
     else if (m.t === 'shot') shotFrom(m);
     else if (m.t === 'blow') { if (inArena()) arenaBlow(m.b); }
     else if (m.t === 'ko') arenaKo(m.who, m.by);
+    else if (m.t === 'race') raceNews(m.r, m.who);
   }
   const worldOf = () => { const w = {}; for (const k in S) if (!OWN.has(k)) w[k] = S[k]; return clone({ ...w, ...pick(S, [...HOSTS, 'farm', 'players', 'code', 'v']) }); };
   function guestState(m) { S = { ...clone(m.world), ...clone(m.mine), begun: 1 }; base = flatten(); }
@@ -267,7 +269,7 @@ const Co = (() => {
     if (!o || o.loc !== p.loc || Math.hypot(o.x - p.x, o.y - p.y) > 60) others[pid] = { ...p, tx: p.x, ty: p.y };
     else Object.assign(o, p, { x: o.x, y: o.y, tx: p.x, ty: p.y });
   }
-  const mine = () => ({ x: Math.round(P.x), y: Math.round(P.y), dir: P.dir, loc: S.loc, m: P.moving && !paused, tool: P.tool?.id || (FISHING ? 'rod' : ''), pet: P.petting > 0, hp: inArena() ? Math.ceil(S.hp / maxHp() * 100) : null, down: downed > 0, hold: held() || '', zz: C.sleeping });
+  const mine = () => ({ x: Math.round(P.x), y: Math.round(P.y), dir: P.dir, loc: S.loc, m: P.moving && !paused, tool: P.tool?.id || (FISHING ? 'rod' : ''), pet: P.petting > 0, hp: inArena() ? Math.ceil(S.hp / maxHp() * 100) : null, down: downed > 0, a: S.loc === 'race' ? +CAR.a.toFixed(2) : null, hold: held() || '', zz: C.sleeping });
   function moving(list, data) { data.forEach((d, i) => { const e = list[i]; if (!e) return; if (Math.hypot(e.x - d[0], e.y - d[1]) > 60) { e.x = d[0]; e.y = d[1]; } e.gx = d[0]; e.gy = d[1]; e.moving = !!d[2]; e.hidden = !!d[5]; if (d[3] !== null) e.f = d[3]; if (d[4] !== null) e.dir = d[4]; }); }
   C.smooth = dt => {       // glide towards the latest positions between messages
     const k = Math.min(1, dt * 14);
@@ -296,6 +298,7 @@ const Co = (() => {
   C.sendShot = s => { const m = { t: 'shot', loc: S.loc, s: { ...s, hit: [], ghost: 1 } }; if (C.host) toAll(m); else toHost(m); };
   function shotFrom(m) { if (S?.loc === m.loc) shots.push(m.s); }
   C.sendBlow = b => { const m = { t: 'blow', b }; if (C.host) toAll(m); else toHost(m); };
+  C.sendRace = r => { const m = { t: 'race', r, who: C.players[C.me]?.name }; if (C.host) toAll(m); else toHost(m); };
   C.sendKo = by => { const m = { t: 'ko', who: C.me, by }; if (C.host) { toAll(m); arenaKo(m.who, by); } else toHost(m); };
   C.sendHit = (f, dmg, ang, eff) => { const to = C.foeOwner(), m = { t: 'hit', to, id: f.id, dmg, ang, eff }; if (C.host) send(links.get(to), { ...m, from: 0 }); else toHost(m); f.hit = .14; };
   function remoteHit(m, from) { const f = foes.find(f => f.id === m.id); if (f) hurtFoe(f, m.dmg, m.ang, from, m.eff); }
