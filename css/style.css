@@ -48,6 +48,7 @@ canvas.ic { width: 36px; height: 36px; image-rendering: pixelated; display: bloc
 #title h1 { margin: 0; font-size: clamp(84px, 22vw, 190px); line-height: .72; font-weight: 400; color: #fff6dc; text-shadow: 0 4px 0 #f0a53c, 0 8px 0 #c8553d, 0 12px 0 var(--ink), -4px 4px 0 var(--ink), 4px 4px 0 var(--ink), 0 -4px 0 var(--ink), -4px 10px 0 var(--ink), 4px 10px 0 var(--ink); }
 #title p { margin: 26px 0 18px; font-size: 23px; line-height: 1.15; padding: 5px 14px 7px; background: var(--ink); color: #fff6dc; }
 #titleBtns { display: flex; flex-direction: column; gap: 15px; pointer-events: auto; width: min(290px, 80vw); }
+#version { position: absolute; right: 10px; bottom: calc(8px + var(--sab)); padding: 1px 8px 3px; background: var(--ink); color: #fff6dc; font-size: 16px; }
 
 .btn { min-height: 44px; padding: 8px 16px; border: 0; background: var(--leaf); color: #fff; box-shadow: inset 0 -4px 0 rgba(30, 18, 45, .28); line-height: 1.15; }
 #titleBtns .btn { min-height: 56px; font-size: 27px; box-shadow: inset 0 -5px 0 rgba(30, 18, 45, .28), 0 0 0 3px var(--ink); }

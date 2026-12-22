@@ -87,6 +87,7 @@ function demo() {      // the scene behind the title
 function titleButtons() {
   const s = cloudSave || Save.readLocal(), b = []; cloudShown = !!cloudSave;
   const join = new URLSearchParams(location.search).get('join');
+  const tag = document.getElementById('version'); if (tag) tag.textContent = `Version ${Co.VERSION}`;
   if (join && Co.available()) b.push(btn(`Join farm ${join.toUpperCase().slice(0, 5)}`, () => UI.join(join), 'red'));
   if (s?.v) b.push(btn(`Continue ${s.farm}`, () => load(s), b.length ? '' : 'red')); b.push(btn('New farm', () => s?.v ? UI.ask(`Starting over replaces ${s.farm} once you play. Is that all right?`, [['Start a new farm', () => UI.create()], ['Keep it']]) : UI.create(), s?.v || b.length ? 'alt' : 'red'));
   if (Co.available()) b.push(btn('Play with friends', () => UI.together()));

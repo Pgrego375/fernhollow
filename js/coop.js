@@ -3,7 +3,8 @@
 // Everyone runs the game themselves. Ten times a second each one sends what they changed on the
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
-  const C = { on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
+  const VERSION = 13;      // bump with every release, together with the ?v= numbers in index.html
+  const C = { VERSION, on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
   const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
   const OWN = new Set([...PERSONAL, ...HOSTS, 'at', 'crew', 'players', 'code', 'farm', 'v', 'isNew']);
@@ -47,7 +48,7 @@ const Co = (() => {
       c.on('close', gone); c.on('error', gone);
     };
     let matched = false, taken = false;
-    const ready = () => { if (mine !== ticket) return; const was = C.ready; C.ready = matched || !!relay?.up; C.noRelay = !relay?.up; if (!was || C.ready) lobby(); };
+    const ready = () => { if (mine !== ticket) return; const was = C.ready; C.ready = matched || !!relay?.up; C.relays = relay?.count; if (!was || C.ready) lobby(); };
     relay = Relay.host(code, accept, ready);
     peer = newPeer(peerId(code));
     peer?.on('open', () => { matched = true; ready(); });
@@ -75,7 +76,7 @@ const Co = (() => {
     ensureDelve(r.mine);      // farms from before levels existed
     const pid = r.slot; r.key = key; links.set(pid, c); C.players[pid] = { name: r.mine.name, look: r.mine.look };
     flush();
-    send(c, { t: 'welcome', pid, max: C.max, code: C.code, started: C.started, world: worldOf(), mine: r.mine });
+    send(c, { t: 'welcome', ver: VERSION, pid, max: C.max, code: C.code, started: C.started, world: worldOf(), mine: r.mine });
     if (C.started) UI.toast(`${r.mine.name} has joined the farm.`, 1); else lobby();
     tellPlayers(); return pid;
   }
@@ -133,13 +134,14 @@ const Co = (() => {
       if (!live()) return;
       fail(answered ? 'The farm answered but never finished loading. Please try again.'
         : up ? 'Found the farm, but it did not answer. Ask the host to keep the game open on screen, then try again.'
-        : met || relay?.reached ? `No farm answered to the code ${C.code}. Check the code, and that the host has the lobby or the game open on screen.`
+        : relay?.reached ? `No farm answered to the code ${C.code} (version ${VERSION}, backup relays ${relay.count}). Check that the host's title screen also says version ${VERSION}, that their lobby shows this code, and that it stays open on screen.`
+        : met ? `No direct road to the farm, and your network would not let the backup relays through either (version ${VERSION}). Try another network, such as mobile data.`
         : 'Could not get online: neither the meeting server nor the backup relay answered. Check your internet connection, or try another network.');
     }, 30000);
   };
   function guestGets(m) {
     if (m.t === 'no') fail(m.why);
-    else if (m.t === 'welcome') { C.joining = false; Object.assign(C, { me: m.pid, max: m.max }); guestState(m); if (m.started) { C.started = true; UI.close(); enter(); } else lobby(); }
+    else if (m.t === 'welcome') { if (m.ver !== VERSION) return fail(`The host is on ${m.ver > VERSION ? 'a newer' : 'an older'} version of the game. You have version ${VERSION}. Both reload the page, check the number on the title screen matches, then host and join again.`); C.joining = false; Object.assign(C, { me: m.pid, max: m.max }); guestState(m); if (m.started) { C.started = true; UI.close(); enter(); } else lobby(); }
     else if (m.t === 'start') { guestState(m); C.started = true; UI.close(); enter(); }
     else if (m.t === 'players') { C.players = m.players; if (!C.started) lobby(); redrawWait(); }
     else if (!S) return;
@@ -323,7 +325,7 @@ const Co = (() => {
     if (C.host) {
       const copy = btn('Copy invite link', () => { navigator.clipboard?.writeText(link()).then(() => UI.toast('Link copied.', 1), () => UI.toast('Copy it by hand from the box above.')); });
       UI.panel('lobby', [top(`${S.farm}: lobby`), C.ready ? [el('p', {}, 'Send your friends this link, or tell them the code.'), el('div', { class: 'code' }, C.code), el('input', { type: 'text', readonly: true, value: link(), 'aria-label': 'Invite link', onfocus: e => e.target.select() }), el('div', { class: 'choices' }, copy)] : el('p', {}, 'Opening the lobby...'),
-        el('h3', {}, `Players: ${C.count()} of ${C.max}`), list, el('div', { class: 'choices' }, btn(C.count() >= C.max ? 'Start farming' : `Start with ${C.count()} of ${C.max}`, C.start, C.count() >= C.max ? '' : 'alt', !C.ready)), C.noRelay ? el('p', {}, 'The backup relay is not answering yet, so friends on some networks may not get in.') : null, el('p', {}, 'Keep the game open on your screen while others play. The farm lives on your device.')]);
+        el('h3', {}, `Players: ${C.count()} of ${C.max}`), list, el('div', { class: 'choices' }, btn(C.count() >= C.max ? 'Start farming' : `Start with ${C.count()} of ${C.max}`, C.start, C.count() >= C.max ? '' : 'alt', !C.ready)), el('p', {}, `Version ${VERSION}. Backup relays connected: ${C.relays || '0 of 3'}.${/^0|undefined/.test(C.relays || '0') ? ' Friends on some networks may not get in.' : ''}`), el('p', {}, 'Keep the game open on your screen while others play. The farm lives on your device.')]);
     } else UI.panel('lobby', [top(`Joining ${C.code}`), C.joining ? el('p', {}, C.step) : [el('p', {}, `You are in. ${C.count()} of ${C.max} players are here.`), list, el('p', {}, 'Waiting for the host to start.')]]);
   }
   return C;
