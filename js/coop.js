@@ -3,7 +3,7 @@
 // Everyone runs the game themselves. Ten times a second each one sends what they changed on the
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
-  const VERSION = 17;      // bump with every release, together with the ?v= numbers in index.html
+  const VERSION = 18;      // bump with every release, together with the ?v= numbers in index.html
   const C = { VERSION, on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
   const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
@@ -70,7 +70,7 @@ const Co = (() => {
       const used = new Set(Object.values(S.crew).map(q => q.slot)); let slot = 1; while (used.has(slot) && slot < C.max) slot++;
       if (slot >= C.max) { const [old, q] = Object.entries(S.crew).find(([, q]) => !links.has(q.slot)) || []; if (old) { slot = q.slot; delete S.crew[old]; } }
       const fresh = newState({ name: m.name, farm: S.farm, look: m.look });
-      Object.assign(fresh, { loc: 'out', x: (10.5 + slot) * 16, y: 9.8 * 16 });
+      Object.assign(fresh, { loc: 'out', x: (BUILDINGS[0].door - .5 + slot) * 16, y: (BUILDINGS[0].y + 1.8) * 16 });
       r = S.crew[key] = { slot, mine: pick(fresh, PERSONAL) };
     } else Object.assign(r.mine, { name: m.name, look: m.look });
     ensureDelve(r.mine);      // farms from before levels existed
@@ -250,7 +250,7 @@ const Co = (() => {
     flush();
     const result = nightWorld(late ? 'late' : false);
     C.sleeping = false; for (const p of Object.values(C.players)) p.asleep = false;
-    for (const r of Object.values(S.crew)) if (!links.has(r.slot)) Object.assign(r.mine, { energy: r.mine.maxEnergy, hp: 100, loc: 'out', x: (10.5 + r.slot) * 16, y: 9.8 * 16 });
+    for (const r of Object.values(S.crew)) if (!links.has(r.slot)) Object.assign(r.mine, { energy: r.mine.maxEnergy, hp: 100, loc: 'out', x: (BUILDINGS[0].door - .5 + r.slot) * 16, y: (BUILDINGS[0].y + 1.8) * 16 });
     base = flatten();
     toAll({ t: 'morning', world: worldOf(), night: result, late }); tellPlayers();
     UI.fade(() => { morningMe(result, late); nightNow = false; }, 700);

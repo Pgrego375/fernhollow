@@ -21,7 +21,7 @@ const WOODS = { y0: 18, y1: 19 };                                 // the gap in 
 const inGap = (x, y) => x <= 2 && y >= WOODS.y0 && y <= WOODS.y1;
 const GROVE_W = 26, GROVE_H = 22, GROVE_EXIT = 10;                // the way back is two tiles, on the right
 // Ground that new buildings stand on. Anything growing there is cleared.
-const onEstate = (x, y) => onGreen(x, y) || (x >= 13 && x <= 18 && y >= 20 && y <= 29) || (x >= 37 && x <= 38 && y >= 9 && y <= 10) || (x >= 2 && x <= 10 && y >= WOODS.y0 && y <= WOODS.y1);
+const onEstate = (x, y) => onGreen(x, y) || ['mill', 'silo'].some(id => { const b = BUILDINGS.find(b => b.id === id); return x >= b.x - 1 && x < b.x + b.w + (id === 'mill' ? 0 : -1) && y >= b.y - (id === 'mill' ? 8 : 1) && y <= b.y + (id === 'mill' ? 1 : 0); }) || (x >= 2 && x <= 10 && y >= WOODS.y0 && y <= WOODS.y1);
 const LOG_TILES = [[2, 18], [2, 19]];
 const terrain = new Uint8Array(W * H);
 const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
@@ -320,5 +320,5 @@ function setCrew(n) {
   const b = BUILDINGS[0]; b.x = HOUSE_X[n - 1]; b.w = 4 + n + (n === 1 ? 0 : 0);
   b.w = 5 + (n - 1);
   for (const p of PROPS) if (p.t === 'bush') p.off = p.y > b.y - b.dy && p.y <= b.y && p.x >= b.x && p.x < b.x + b.w;
-  laySolids(); if (ART.house) houseArt(seasonShown === 3);
+  applyLayout(); if (ART.house) houseArt(seasonShown === 3);
 }
