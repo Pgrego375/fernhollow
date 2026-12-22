@@ -439,12 +439,12 @@ function icon(id) { return ART.icons[id] ||= itemSprite(id); }
 function cropImg(id, st) { return ART.crops[id + st] ||= cropSprite(id, st); }
 
 function rockSprite(kind, seed) {
-  const s = new Sp(20, 18); s.ell(10, 11, 7.6, 5.8, ROCK).ell(6.5, 8.5, 4, 3.6, ROCK).dots(ROCK[0], 9, 10, 10, 11, 11, 11, 12, 13, 6, 13);
-  if (kind === 'copper') for (const [x, y] of [[6, 8], [12, 9], [9, 13], [14, 12]]) s.ell(x, y, 1.9, 1.5, ['#b0602f', '#f09c58', '#ffd8a8']);
-  if (kind === 'iron') { for (const [x, y] of [[6, 8], [12, 9], [9, 13], [14, 12]]) s.ell(x, y, 2, 1.5, ['#8a4a4a', '#c98078', '#f3c4b4']); }
-  if (kind === 'coal') for (const [x, y] of [[6, 8], [12, 9], [9, 12], [14, 12], [10, 7]]) s.ell(x, y, 2.3, 1.8, ['#17121f', '#2a2438', '#5a5170']);
-  if (kind === 'gem') for (const [x, y] of [[6, 7], [12, 10], [8, 13]]) s.rect(x, y, 3, 2, '#7ce0de').px(x, y, '#f0fffb').px(x + 1, y + 2, '#5a9fd0');
-  return s.outline().canvas();
+  const s = new Sp(20, 18); s.stamp(boulder(20, 17, seed + 40, STONES.rock), 0, 1);
+  const nugget = (x, y, w, h, c) => s.stamp(boulder(w, h, x + y, c), x, y);
+  const ORE = { copper: ['#4a1c10', '#8a3c1c', '#b0602f', '#d87c42', '#f8a864', '#ffdcb0'], iron: ['#3c1c20', '#70363a', '#96504e', '#c07870', '#e2a498', '#fbd8cc'], coal: ['#08060c', '#15111c', '#221d2e', '#342c44', '#4e4464', '#8a80a8'] }[kind];
+  if (ORE) for (const [x, y, w] of [[3, 4, 8], [11, 6, 7], [6, 10, 7]]) nugget(x, y, w, w - 1, ORE);
+  if (kind === 'gem') for (const [x, y] of [[6, 6], [12, 9], [7, 12]]) s.rect(x, y + 1, 4, 2, '#3fc0c8').rect(x + 1, y, 2, 4, '#7ce0de').px(x + 1, y + 1, '#f0fffb');
+  return s.canvas();
 }
 
 // Seasonal art. Called at load and whenever the season changes.

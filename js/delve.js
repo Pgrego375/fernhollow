@@ -101,32 +101,67 @@ function laySolidsHall() {
   for (const [x, y] of [...HALL.counter, HALL.keeper, ...HALL.crevice, ...HALL.flame, ...(S?.delve?.cracked ? [] : HALL.cracked)]) put(x, y);
 }
 let hallImg = null;
+const BRAZIERS = [[8, 4], [9, 4], [13, 4], [14, 4]].filter((_, i) => i % 3 === 0).concat([[1, 4], [20, 3]]).map(([x, y]) => [x * 16 + 8, y * 16 + 14]);
 function paintHall() {
-  const pw = HALL_W * 16, ph = HALL_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), D = DUNGEONS.cave, r = rng(808);
+  const pw = HALL_W * 16, ph = HALL_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), r = rng(808), pal = STONES.hall;
   const rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  rect(0, 0, pw, ph, D.floor[1]);
-  for (let y = 0; y < ph; y += 4) for (let x = 0; x < pw; x += 4) { const n = noise(x / 30, y / 26, 5); if (n < .42) rect(x, y, 4, 4, D.floor[0]); else if (n > .62) rect(x, y, 4, 4, D.floor[2]); }
-  for (let i = 0; i < 240; i++) rect(r() * pw | 0, r() * ph | 0, 3, 2, D.floor[3]);
-  const rock = (x, y) => { rect(x, y, 16, 16, D.face[1]); rect(x, y, 16, 3, D.face[3]); rect(x + 2 + (x + y) % 5, y + 6, 7, 2, D.face[2]); rect(x, y + 13, 16, 3, D.face[0]); };
+  const F = ['#4a4362', '#554e6e', '#60597a', '#77708f'];
+  rect(0, 0, pw, ph, F[1]);
+  for (let y = 0; y < ph; y += 2) for (let x = 0; x < pw; x += 2) { const n = noise(x / 34, y / 28, 5); if (n < .44) rect(x, y, 2, 2, F[0]); else if (n > .66) rect(x, y, 2, 2, F[2]); }
+  for (let i = 0; i < 200; i++) { const x = r() * pw | 0, y = r() * ph | 0; rect(x, y, 2, 1, F[3]); rect(x, y + 1, 2, 1, F[0]); }
+  for (let i = 0; i < 26; i++) { let a = r() * pw | 0, b = r() * ph | 0; for (let q = 0; q < 14; q++) { rect(a, b, 2, 1, pal[1]); rect(a, b + 1, 2, 1, F[3]); a += 1; b += Math.round(r() * 2 - 1); } }
   laySolidsHall(); const L = LOCS.hall;
-  const special = (x, y) => [...HALL.crevice, ...HALL.flame, ...HALL.counter, HALL.keeper, ...HALL.cracked].some(([a, b]) => a === x && b === y);
-  for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) if (L.solid[y * HALL_W + x] && !special(x, y)) rock(x * 16, y * 16);
-  for (const [id, d] of Object.entries(DUNGEONS)) {          // a doorway for each level
-    const x = d.door * 16 - 8, top = 24;
-    rect(x - 3, top - 4, 38, 44, D.face[0]); rect(x, top, 32, 40, '#c5b8d0'); rect(x + 4, top + 5, 24, 35, '#140e22'); rect(x, top, 32, 5, '#e0d6e6');
-    for (let i = 0; i < +(id.slice(4) || 1); i++) rect(x + 16 - (+(id.slice(4) || 1)) * 4 + i * 8, top - 12, 5, 7, ['#d9b6ff', '#8fd6e6', '#ff9a5a'][+(id.slice(4) || 1) - 1]);
+  const inMap = (x, y) => x >= 0 && y >= 0 && x < HALL_W && y < HALL_H, special = (x, y) => [...HALL.crevice, ...HALL.flame, ...HALL.counter, HALL.keeper, ...HALL.cracked].some(([a, b]) => a === x && b === y);
+  const floorAt = (x, y) => inMap(x, y) && (!L.solid[y * HALL_W + x] || special(x, y));
+  for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) { if (!floorAt(x, y)) rect(x * 16, y * 16, 16, 16, pal[0]); else if (inMap(x, y - 1) && !floorAt(x, y - 1)) for (let i = 0; i < 9; i++) rect(x * 16, y * 16 + i, 16, 1, `rgba(10,4,18,${.45 - i * .045})`); }
+
+  // the crevice: a ragged split with rock strata dropping into the dark
+  const top = HALL.crevice[0][1] * 16 - 6, bottom = (HALL.crevice.at(-1)[1] + 1) * 16 + 6, mid = HALL.crevice[0][0] * 16 + 8;
+  const jag = (y, side) => Math.round((noise(y / 7, side * 9, 2) - .5) * 9 + (noise(y / 2.5, side * 5, 8) - .5) * 3);
+  for (let y = top; y < bottom; y++) {
+    const x0 = mid - 10 + jag(y, 1), x1 = mid + 10 + jag(y, 2), w = x1 - x0;
+    rect(x0 - 2, y, 2, 1, F[3]); rect(x1, y, 3, 1, pal[1]); rect(x0, y, w, 1, '#05030a');
+    rect(x0, y, 2, 1, pal[1]); rect(x0 + 2, y, 2, 1, '#14101f');
+    const ledge = (y + jag(y, 3)) % 9;                                      // the far wall catches the light
+    rect(x1 - 3, y, 3, 1, pal[ledge < 2 ? 4 : 3]); rect(x1 - 6, y, 3, 1, pal[ledge < 2 ? 3 : 2]); rect(x1 - 8, y, 2, 1, pal[1]); if (ledge === 2) rect(x1 - 6, y, 6, 1, pal[0]);
+    rect(x0 - 1, y, 1, 1, pal[0]); rect(x1, y, 1, 1, pal[5]);
   }
-  for (const [x, y] of HALL.crevice) { rect(x * 16, y * 16, 16, 16, '#0d0a18'); rect(x * 16, y * 16, 3, 16, D.floor[3]); rect(x * 16 + 13, y * 16, 3, 16, D.face[0]); rect(x * 16 + 5 + y % 3, y * 16 + 4, 2, 5, D.face[1]); }
-  for (const [x, y] of HALL.flame) rect(x * 16, y * 16, 16, 16, '#3a1a1c');
-  for (const [x, y] of HALL.cracked) {
-    if (S?.delve?.cracked) { for (let i = 0; i < 7; i++) rect(x * 16 + hash(i, y) * 13 | 0, y * 16 + hash(y, i) * 13 | 0, 4, 3, D.face[i % 3 + 1]); continue; }
-    rock(x * 16, y * 16); const X = x * 16, Y = y * 16; for (const [a, b, w, h] of [[8, 0, 1, 6], [6, 5, 3, 1], [6, 5, 1, 5], [6, 10, 6, 1], [11, 10, 1, 6], [3, 7, 3, 1]]) rect(X + a, Y + b, w, h, '#140e22');
+  for (let i = 0; i < 9; i++) putStone(g, 'hall', 'bit', i, mid + (i % 2 ? 14 : -14) + jag(i * 7, 4), top + 14 + i * 7);
+
+  // scorched ground under the flames
+  for (const [x, y] of HALL.flame) { rect(x * 16 - 2, y * 16, 20, 16, '#2a1418'); for (let i = 0; i < 9; i++) rect(x * 16 + hash(i, x, y) * 14 | 0, y * 16 + hash(y, i) * 15 | 0, 3, 1, i % 3 ? '#e8601c' : '#ffb838'); }
+
+  pileWalls(g, 'hall', HALL_W, HALL_H, (x, y) => !inMap(x, y) ? false : floorAt(x, y), () => false, 21);
+
+  for (const [id, d] of Object.entries(DUNGEONS)) {          // a stone arch for each level
+    const x = d.door * 16 + 8, n = +(id.slice(4) || 1);
+    rect(x - 17, 27, 34, 37, '#d6d9e2'); rect(x - 13, 21, 26, 6, '#d6d9e2'); rect(x - 15, 24, 30, 3, '#d6d9e2'); rect(x - 15, 28, 30, 36, '#07040e'); rect(x - 11, 23, 22, 5, '#07040e'); rect(x - 13, 25, 26, 3, '#07040e');
+    const glow = ['150,100,230', '50,200,200', '255,120,40'][n - 1]; for (let i = 0; i < 9; i++) rect(x - 13, 64 - (i + 1) * 3, 26, 3, `rgba(${glow},${.5 - i * .055})`);
+    for (let i = 0; i < 3; i++) rect(x - 11 + i * 2, 58 + i * 2, 22 - i * 4, 2, ['#1c1530', '#2c2446', '#40365e'][i]);
+    for (const [dx, dy, size, v] of [[-19, 36, 'mid', 1], [19, 36, 'mid', 4], [-20, 50, 'mid', 2], [20, 50, 'mid', 0], [-19, 66, 'big', 3], [19, 66, 'big', 1], [-12, 27, 'mid', 3], [12, 27, 'mid', 2], [0, 23, 'mid', 0]]) putStone(g, 'rock', size, v, x + dx * 1.08, dy);
+    for (let i = 0; i < n; i++) g.drawImage(crystals(['violet', 'teal', 'amber'][n - 1]), x - 10 + (i - (n - 1) / 2) * 11, -1);
   }
+
+  for (const [x, y] of HALL.cracked) {                        // brittle rock, split through
+    const X = x * 16 + 8, Y = y * 16 + 16;
+    if (S?.delve?.cracked) { for (let i = 0; i < 5; i++) putStone(g, 'brittle', i ? 'bit' : 'small', i + y, X - 9 + hash(i, y) * 18, Y - 12 + hash(y, i) * 14); continue; }
+    putStone(g, 'brittle', 'big', y, X, Y + 3);
+  }
+  if (!S?.delve?.cracked) {
+    for (const [x, y] of HALL.cracked) {
+      const X = x * 16 + 8, Y = y * 16;
+      const crack = (a, b, dx, dy, len, k) => { for (let i = 0; i < len; i++) { rect(a, b, 2, 2, '#140a08'); rect(a + 2, b, 1, 1, STONES.brittle[5]); a += dx + Math.round(hash(i, k) * 2 - 1); b += dy + Math.round(hash(k, i) * 2 - 1) * (dx ? 1 : 0); } };
+      crack(X - 1, Y - 3, 0, 1, 17, y); crack(X, Y + 5, 1, 0, 8, y + 3); crack(X - 1, Y + 9, -1, 0, 7, y + 7);
+    }
+    for (let i = 0; i < 6; i++) putStone(g, 'brittle', 'bit', i, HALL.cracked[0][0] * 16 + (i % 2 ? 19 : -3), HALL.cracked[0][1] * 16 + 10 + i * 10);
+  }
+
+  for (const [x, y] of BRAZIERS) { putStone(g, 'hall', 'small', 2, x, y + 4); rect(x - 7, y - 4, 14, 4, pal[0]); rect(x - 6, y - 4, 12, 2, pal[3]); }
   const x0 = HALL.counter[0][0] * 16, y0 = HALL.counter[0][1] * 16;      // the shop counter and rugs
-  rect(x0 - 6, 5 * 16, 60, 32, '#7d3f45'); rect(x0 - 3, 5 * 16 + 3, 54, 26, '#a84448');
-  rect(x0, y0 - 2, 48, 18, '#2a1f3d'); rect(x0 + 1, y0 - 1, 46, 7, '#c4915c'); rect(x0 + 1, y0 + 6, 46, 9, '#8a5a3c');
-  for (const [a, col] of [[6, '#e8554d'], [20, '#8fd6e6'], [34, '#ffd86a']]) { rect(x0 + a, y0 - 7, 6, 7, '#2a1f3d'); rect(x0 + a + 1, y0 - 6, 4, 5, col); }
-  rect(HALL.exit * 16, (HALL_H - 1) * 16, 32, 16, '#c5b8d0'); rect(HALL.exit * 16 + 4, (HALL_H - 1) * 16 + 4, 24, 12, '#fff6e0');
+  rect(x0 - 7, 5 * 16 - 1, 62, 34, pal[0]); rect(x0 - 6, 5 * 16, 60, 32, '#8a4448'); rect(x0 - 3, 5 * 16 + 3, 54, 26, '#b25052'); rect(x0 - 1, 5 * 16 + 5, 50, 22, '#a04448');
+  rect(x0 - 1, y0 - 3, 50, 20, '#20142a'); rect(x0 + 1, y0 - 1, 46, 7, '#d8a468'); rect(x0 + 1, y0 + 6, 46, 9, '#8a5a3c'); for (let i = 1; i < 4; i++) rect(x0 + i * 12, y0 + 6, 1, 9, '#5c3a28');
+  for (const [a, col] of [[6, '#e8554d'], [20, '#8fd6e6'], [34, '#ffd86a']]) { rect(x0 + a, y0 - 7, 6, 7, '#2a1f3d'); rect(x0 + a + 1, y0 - 6, 4, 5, col); rect(x0 + a + 1, y0 - 6, 1, 3, '#fff6e0'); }
+  for (let i = 0; i < 5; i++) rect(HALL.exit * 16 + 2 - i, (HALL_H - 1) * 16 + i * 3, 28 + i * 2, 3, ['#8a789c', '#a899b8', '#c5b8d0', '#e0d6e6', '#fff6e0'][i]);
   hallImg = c; return c;
 }
 const HALL_STOCK = [['crevice', 'ledge', [['glowcap', 4], ['seed_glowcap', 2]], null, 'cave'], ['cracked', 'vault', [['seed_pepper', 2]], ['crystal', 4], 'cave2'], ['flame', 'shrine', [['seed_starfruit', 2]], ['crystal', 2], 'cave3']];

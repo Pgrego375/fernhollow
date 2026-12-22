@@ -131,16 +131,18 @@ function render() {
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
   } else if (hall) {
     for (const k in S.hall) { const o = S.hall[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16, jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60;
-      const im = o.t === 'forage' ? icon(o.id) : ART.gemRock; add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); lights.push([X + 8, Y + 8, 26, '#5fd0c0']); }
+      const im = o.t === 'forage' ? icon(o.id) : crystals('violet'); add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); lights.push([X + 8, Y + 8, 26, '#5fd0c0']); }
     const keeper = ART.gorm ||= personSprites(GORM_LOOK), kx = HALL.keeper[0] * 16 + 8, ky = HALL.keeper[1] * 16 + 14;
     add(ky, () => g.drawImage(keeper[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 29, text: 'Gorm' }); lights.push([kx, ky - 8, 80, '#ffc87a']);
     for (const [id, d] of Object.entries(DUNGEONS)) { labels.push({ x: d.door * 16 + 8, y: 70, text: canEnter(id) ? d.n : 'Locked' }); lights.push([d.door * 16 + 8, 52, canEnter(id) ? 44 : 20, '#d9b6ff']); }
-    for (const [x, y] of HALL.flame) { add(y * 16 + 15, () => { for (let i = 0; i < 4; i++) { const t = (T * 1.6 + hash(x + i, y)) % 1, h = (1 - t) * 14 | 0; g.fillStyle = ['#ffe08a', '#ff9a3c', '#e8501f', '#ff9a3c'][i]; g.fillRect(x * 16 + 1 + i * 4, y * 16 + 15 - h, 3, h); } }); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
+    for (const [x, y] of HALL.flame) { add(y * 16 + 8, () => drawFlame(g, x * 16 + 5, y * 16 + 9, x + y * 3)); add(y * 16 + 16, () => drawFlame(g, x * 16 + 11, y * 16 + 17, y * 5)); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
+    BRAZIERS.forEach(([x, y], i) => { add(y + 2, () => drawFlame(g, x, y - 2, i * 3, .66)); lights.push([x, y - 12, 52, '#ff9a3c']); });
     lights.push([P.x, P.y - 8, 90, '#ffd9a0']);
   } else if (cave) {
+    caveFires.forEach(([x, y], i) => { add(y, () => drawFlame(g, x, y, i * 3)); lights.push([x, y - 10, 48, '#ff8a3a']); });
     if (S.loc === 'cave') add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
     lights.push([CAVE_SIGN.x * 16 + 8, CAVE_SIGN.y * 16 + 4, 34, '#ffd9a0']);
-    for (const k in dun().obj) { const o = dun().obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, crystal: ART.gemRock, rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
+    for (const k in dun().obj) { const o = dun().obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, crystal: crystals({ cave: 'violet', cave2: 'teal', cave3: 'amber' }[S.loc]), rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
     for (const f of foes) { add(f.y + 5, () => drawFoe(g, f)); if (Math.hypot(f.x - P.x, f.y - P.y) < 150) lights.push([f.x, f.y, FOES[f.type].boss ? 46 : 20, '#a0405a']); }
     for (const l of caveGlow) if (l[0] > cx - 80 && l[0] < cx + vw + 80 && l[1] > cy - 80 && l[1] < cy + vh + 80) lights.push(l);
     lights.push([P.x, P.y - 8, 92, '#ffd9a0']);

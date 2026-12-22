@@ -80,25 +80,30 @@ function enterCave(id = 'cave') {   // builds today's level; ore already mined a
   seq = 50; if (!floor.brood || S.day - floor.brood >= 7) put(D.boss, 20, 6);
   paintCave(open, D); if (S.hp === undefined) S.hp = maxHp();
 }
+let caveFires = [];
 function paintCave(open, D) {
-  const pw = CAVE_W * 16, ph = CAVE_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), im = g.createImageData(pw, ph), buf = new Uint32Array(im.data.buffer), u32 = h => { const q = rgb(h); return (255 << 24 | q[2] << 16 | q[1] << 8 | q[0]) >>> 0; };
-  const fl = D.floor.map(u32), top = D.top.map(u32), face = D.face.map(u32), O = (x, y) => x < 0 || y < 0 || x >= CAVE_W || y >= CAVE_H ? 0 : open[y * CAVE_W + x], k = new Uint8Array(pw * ph);
-  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const fx = x / 16 - .5, fy = y / 16 - .5, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, q = O(i, j) * (1 - u) * (1 - v) + O(i + 1, j) * u * (1 - v) + O(i, j + 1) * (1 - u) * v + O(i + 1, j + 1) * u * v; k[y * pw + x] = q + (noise(x / 5, y / 5, 3) - .5) * .3 > .5 ? 1 : 0; }
+  const theme = S.loc, pw = CAVE_W * 16, ph = CAVE_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), im = g.createImageData(pw, ph), buf = new Uint32Array(im.data.buffer), u32 = h => { const q = rgb(h); return (255 << 24 | q[2] << 16 | q[1] << 8 | q[0]) >>> 0; };
+  const fl = D.floor.map(u32), dark = u32(STONES[theme][0]), O = (x, y) => x < 0 || y < 0 || x >= CAVE_W || y >= CAVE_H ? 0 : open[y * CAVE_W + x];
   for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
-    const i = y * pw + x, h = hash(x, y, 4); let o;
-    if (k[i]) { const n = noise(x / 14, y / 11, 5); let l = n < .4 ? 0 : n < .68 ? 1 : 2; if (h > .985) l = 3; if (h < .02) l = 0; let sh = 0; for (let d = 1; d < 5; d++) if (y >= d && !k[i - d * pw]) { sh = 1; break; } o = sh ? face[1] : fl[l]; }
-    else { let d = 99; for (let q = 1; q < 19; q++) if (y + q < ph && k[i + q * pw]) { d = q; break; } if (d < 19) { const n = noise(x / 5, y / 9, 6); o = face[d > 16 ? 3 : d < 3 ? 0 : n < .35 ? 0 : n < .65 ? 1 : 2]; if (x % 13 === (y >> 3) % 5 && h > .3) o = face[0]; } else { const edge = (x > 1 && k[i - 2]) || (x < pw - 2 && k[i + 2]) || (y > 1 && k[i - 2 * pw]); o = edge ? face[2] : top[h > .97 ? 2 : noise(x / 20, y / 20, 7) > .55 ? 1 : 0]; } }
-    buf[i] = o;
+    const tx = x >> 4, ty = y >> 4, h = hash(x, y, 4);
+    if (!O(tx, ty)) { buf[y * pw + x] = dark; continue; }
+    const n = noise(x / 26, y / 20, 5); let l = n < .46 ? 0 : n < .72 ? 1 : 2; if (h > .992) l = 3; if (h < .012) l = 0; buf[y * pw + x] = fl[l];
   }
-  g.putImageData(im, 0, 0); caveGlow = [];
+  g.putImageData(im, 0, 0); caveGlow = []; caveFires = [];
   const R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  for (let y = 3; y < CAVE_H - 2; y++) for (let x = 2; x < CAVE_W - 2; x++) {
-    const h = hash(x, y, S.day), X = x * 16, Y = y * 16;
-    if (O(x, y) && h > .93 && y < 27) { for (const [a, b, s] of [[3, 9, 4], [9, 11, 3], [6, 5, 3]]) { R(X + a + (s >> 1), Y + b, 1, s, '#cfe8e0'); R(X + a, Y + b - 2, s + 1, 2, '#4fd0c0'); R(X + a + 1, Y + b - 3, s - 1, 1, '#a8fff0'); } caveGlow.push([X + 8, Y + 8, 40, '#3fb8b0']); }
-    else if (O(x, y) && h < .05) { R(X + 4, Y + 9, 5, 3, '#8a789c'); R(X + 4, Y + 12, 5, 1, '#443459'); R(X + 10, Y + 6, 3, 2, '#8a789c'); R(X + 10, Y + 8, 3, 1, '#443459'); }
-    else if (!O(x, y) && O(x, y + 1) && h > .84) { R(X + 5, Y + 6, 3, 8, '#8a62d0'); R(X + 6, Y + 4, 1, 3, '#d9b6ff'); R(X + 9, Y + 9, 2, 5, '#b48cf0'); R(X + 5, Y + 6, 1, 7, '#d9b6ff'); caveGlow.push([X + 8, Y + 10, 30, '#8a62d0']); }
+  for (let y = 3; y < CAVE_H - 2; y++) for (let x = 2; x < CAVE_W - 2; x++) {      // cracks, pebbles and mushrooms on the floor
+    if (!O(x, y)) continue; const h = hash(x, y, S.day), X = x * 16, Y = y * 16, byWall = !O(x - 1, y) || !O(x + 1, y) || !O(x, y - 1) || !O(x, y + 1);
+    if (h > .94) { let a = X + 2, b = Y + 4 + (h * 997 % 8 | 0); for (let i = 0; i < 12; i++) { R(a, b, 2, 1, D.face[0]); R(a, b + 1, 2, 1, D.floor[3]); a += 1; b += Math.round(hash(i, x, y) * 2 - 1); } }
+    if (byWall && h < .4) putStone(g, theme, 'bit', x + y, X + 3 + h * 24, Y + 8 + h * 18);
+    if (byWall && h > .88 && h < .93 && y < 27) { for (const [a, b, s] of [[3, 11, 3], [9, 13, 2], [6, 7, 2]]) { R(X + a + s - 1, Y + b - 1, 2, s + 1, '#d9f4ea'); R(X + a - 1, Y + b - s, s * 2 + 2, 2, '#10242c'); R(X + a, Y + b - s, s * 2, 2, '#35c4b4'); R(X + a + 1, Y + b - s - 1, s * 2 - 2, 1, '#a8fff0'); } caveGlow.push([X + 8, Y + 8, 40, '#3fb8b0']); }
+    if (theme === 'cave3' && byWall && O(x, y + 1) && h > .55 && h < .61 && y < 27) { caveFires.push([X + 8, Y + 13]); putStone(g, theme, 'small', 1, X + 2, Y + 16); putStone(g, theme, 'small', 3, X + 14, Y + 16); }
   }
+  for (let y = 0; y < ph; y += 1) for (let x = 0; x < pw; x += 16) { const tx = x >> 4, ty = y >> 4; if (O(tx, ty) && !O(tx, ty - 1) && (y & 15) < 9) { g.fillStyle = `rgba(10,4,18,${.45 - (y & 15) * .045})`; g.fillRect(x, y, 16, 1); } }      // shadow at the foot of the walls
+  pileWalls(g, theme, CAVE_W, CAVE_H, O, () => false, S.day);
+  const col = { cave: 'violet', cave2: 'teal', cave3: 'amber' }[theme];
+  for (let y = 3; y < CAVE_H - 2; y++) for (let x = 2; x < CAVE_W - 2; x++) if (!O(x, y) && O(x, y + 1) && hash(x, y, S.day) > .84) { g.drawImage(crystals(col), x * 16 - 2, y * 16 - 4); caveGlow.push([x * 16 + 8, y * 16 + 10, 34, CRYSTALS[col][2]]); }
   const [dx, dy] = CAVE_DOOR; for (let i = 0; i < 5; i++) { R(dx * 16 - 6, dy * 16 + 1 + i * 3, 28, 3, ['#8a789c', '#a899b8', '#c5b8d0', '#e0d6e6', '#fff6e0'][i]); R(dx * 16 - 6, dy * 16 + 3 + i * 3, 28, 1, '#57496b'); }
+  putStone(g, theme, 'mid', 1, dx * 16 - 14, dy * 16 + 17); putStone(g, theme, 'mid', 2, dx * 16 + 30, dy * 16 + 17);
   caveGlow.push([dx * 16 + 8, dy * 16 + 14, 70, '#ffe6b8']); caveImg = c;
 }
 
