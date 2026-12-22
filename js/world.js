@@ -14,14 +14,14 @@ const CAVE_AT = [39, 2];                                       // the cave mouth
 const onCaveRoute = (x, y) => (x >= 36 && x <= 42 && y <= 4) || (x >= 40 && x <= 41 && y <= 17);
 
 const inWall = (x, y) => x < 2 || y < 2 || x > W - 3;           // the rock wall around the valley
-const GREEN = { x0: 14, x1: 23, y0: 34, y1: 40, door: 37 };       // walls included; the door is in the right wall
+const GREEN = { x0: 3, x1: 12, y0: 22, y1: 28, door: 25 };       // walls included; the door is in the right wall
 const inGreen = (x, y) => x > GREEN.x0 && x < GREEN.x1 && y > GREEN.y0 && y < GREEN.y1;
 const onGreen = (x, y) => x >= GREEN.x0 && x <= GREEN.x1 && y >= GREEN.y0 && y <= GREEN.y1;
 const WOODS = { y0: 18, y1: 19 };                                 // the gap in the west wall
 const inGap = (x, y) => x <= 2 && y >= WOODS.y0 && y <= WOODS.y1;
 const GROVE_W = 26, GROVE_H = 22, GROVE_EXIT = 10;                // the way back is two tiles, on the right
 // Ground that new buildings stand on. Anything growing there is cleared.
-const onEstate = (x, y) => onGreen(x, y) || (x >= 26 && x <= 31 && y >= 35 && y <= 39) || (x >= 37 && x <= 38 && y >= 9 && y <= 10) || (x >= 2 && x <= 10 && y >= WOODS.y0 && y <= WOODS.y1);
+const onEstate = (x, y) => onGreen(x, y) || (x >= 13 && x <= 18 && y >= 20 && y <= 29) || (x >= 37 && x <= 38 && y >= 9 && y <= 10) || (x >= 2 && x <= 10 && y >= WOODS.y0 && y <= WOODS.y1);
 const LOG_TILES = [[2, 18], [2, 19]];
 const terrain = new Uint8Array(W * H);
 const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
@@ -37,7 +37,7 @@ const inPond = (x, y) => ((x - 35.5) / 4.6) ** 2 + ((y - 24) / 3.2) ** 2 < 1;
     set(x, y, v);
   }
   const path = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (terrain[y * W + x] !== G_WATER) set(x, y, G_PATH); };
-  path(0, 18, 10, 19); path(26, 39, 29, 39); path(11, 9, 12, 18); path(11, 18, 58, 19); path(13, 12, 20, 12); path(24, 19, 25, 45); path(60, 7, 61, 45); path(61, 26, 66, 27); path(55, 26, 61, 27); path(61, 35, 66, 36); path(26, 46, 37, 46); path(55, 13, 56, 15); path(63, 13, 64, 15);
+  path(0, 18, 10, 19); path(13, 20, 13, 29); path(14, 29, 16, 29); path(11, 9, 12, 18); path(11, 18, 58, 19); path(13, 12, 20, 12); path(24, 19, 25, 45); path(60, 7, 61, 45); path(61, 26, 66, 27); path(55, 26, 61, 27); path(61, 35, 66, 36); path(26, 46, 37, 46); path(55, 13, 56, 15); path(63, 13, 64, 15);
   box(55, 14, 66, 21, G_STONE);
   // paved: the road from the bridge to the square, its spurs to the shops, and the way up to the hill
   box(50, 18, 54, 19, G_STONE); box(55, 13, 56, 13, G_STONE); box(63, 13, 64, 13, G_STONE); box(GATE_X, 8, GATE_X + 1, 13, G_STONE);
@@ -54,7 +54,7 @@ const waterKind = (x, y) => y >= 46 ? 'sea' : inPond(x, y) ? 'pond' : 'river';
 // b: buildings. x is the left tile, y the last solid row, w the width in tiles, dy how many rows are solid, door the door tile.
 const BUILDINGS = [
   { id: 'house', x: 9, y: 8, w: 5, dy: 3, door: 11 },
-  { id: 'mill', x: 27, y: 38, w: 5, dy: 3, door: 29 },
+  { id: 'mill', x: 14, y: 28, w: 5, dy: 3, door: 16 },
   { id: 'silo', x: 37, y: 10, w: 2, dy: 2, door: 37 },
   { id: 'coop', x: 23, y: 8, w: 4, dy: 2, door: 25 },
   { id: 'barn', x: 31, y: 8, w: 5, dy: 3, door: 33 },
@@ -89,7 +89,7 @@ const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
   add('fountain', 60, 17); for (const [x, y] of [[59, 16], [60, 16], [61, 16], [62, 16], [59, 17], [61, 17], [62, 17]]) add('fountain2', x, y);
   for (const [x, y] of [[55, 21], [66, 21], [66, 14]]) add('planter', x, y, true, { v: (x + y) % 3 });
   for (const s of SIGNS) add('sign', s.x, s.y); add('board', 58, 14); add('board2', 59, 14);
-  for (const [x, y] of [[14, 17], [27, 17], [39, 17], [54, 20], [54, 14], [67, 14], [67, 20], [59, 30], [62, 38], [26, 34], [35, 47], [8, 9], [51, 17]]) add('lamp', x, y);
+  for (const [x, y] of [[14, 17], [27, 17], [39, 17], [54, 20], [54, 14], [67, 14], [67, 20], [59, 30], [62, 38], [23, 34], [35, 47], [8, 9], [51, 17]]) add('lamp', x, y);
   add('crate', 52, 13); add('crate', 58, 12); add('barrel', 52, 12); add('anvil', 62, 13); add('barrel', 28, 45); add('crate', 33, 45); add('barrel', 33, 46);
   add('bench', 63, 21); add('bench2', 64, 21); add('bench', 57, 21); add('bench2', 58, 21); add('boat', 41, 47); add('boat2', 42, 47);
   for (const [x, y] of [[8, 8], [14, 8], [68, 13], [51, 25], [58, 25], [63, 25], [69, 25], [22, 8], [27, 8], [30, 8], [36, 8], [52, 30], [68, 31], [57, 33], [62, 33], [53, 38], [66, 41]]) add('bush', x, y);

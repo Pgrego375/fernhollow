@@ -89,11 +89,24 @@ function buildEstateArt(season) {
   ART.log2 = (() => { const s = new Sp(32, 44); s.line(8, 12, 2, 6, wood[1]).line(8, 13, 2, 7, wood[0]).line(24, 26, 30, 21, wood[1]).line(24, 27, 30, 22, wood[0]).rect(7, 4, 18, 34, wood[1]).rect(7, 4, 6, 34, wood[2]).rect(21, 4, 4, 34, wood[0]); for (let y = 7; y < 34; y += 6) s.rect(14 + y % 4, y, 2, 4, wood[0]); s.ell(16, 38, 9.5, 4.5, [wood[3], '#e3bd85']).ell(16, 38, 5, 2.4, [wood[1], wood[3]]).rect(8, 3, 12, 4, snow ? '#ffffff' : '#74b05c').rect(18, 18, 6, 4, snow ? '#ffffff' : '#74b05c'); return s.outline().canvas(); })();
   groveImg = paintGrove(season);
 }
-function paintEstate(g, season) {       // fixed ground under the greenhouse
-  const x0 = GREEN.x0 * 16, y0 = GREEN.y0 * 16, w = (GREEN.x1 - GREEN.x0 + 1) * 16, h = (GREEN.y1 - GREEN.y0 + 1) * 16;
-  g.fillStyle = '#8d857c'; g.fillRect(x0, y0, w, h); g.fillStyle = GRASS[season === 3 ? 0 : season][1]; g.fillRect(x0 + 16, y0 + 16, w - 32, h - 32);
-  for (let i = 0; i < 260; i++) { const x = x0 + 17 + hash(i, 81) * (w - 36) | 0, y = y0 + 17 + hash(i, 82) * (h - 36) | 0; g.fillStyle = GRASS[season === 3 ? 0 : season][i % 2 ? 0 : 3]; g.fillRect(x, y, 2, 2); }
-  g.fillStyle = '#8d857c'; g.fillRect((GREEN.x1) * 16, GREEN.door * 16, 16, 16); g.fillStyle = '#b5ada2'; g.fillRect((GREEN.x1) * 16 + 2, GREEN.door * 16 + 2, 12, 12);
+let paintedGreen = false;       // which floor the ground picture has: the ruin's or the rebuilt one
+function paintEstate(g, season) {       // under the greenhouse: rubble and weeds, or a swept floor once rebuilt
+  paintedGreen = !!S?.built.green;
+  const x0 = GREEN.x0 * 16, y0 = GREEN.y0 * 16, w = (GREEN.x1 - GREEN.x0 + 1) * 16, h = (GREEN.y1 - GREEN.y0 + 1) * 16, gr = GRASS[season], snow = season === 3;
+  const rect = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(x, y, a, b); };
+  const stone = (x, y, a, b, i) => { rect(x - 1, y - 1, a + 2, b + 2, '#4a4258'); rect(x, y, a, b, hash(i, 83) < .5 ? '#8d857c' : '#a59d93'); rect(x, y, a, 2, snow ? '#f8fcfd' : '#c3bbb0'); };
+  if (paintedGreen) {
+    const gg = GRASS[snow ? 0 : season];
+    rect(x0, y0, w, h, '#a59d93'); rect(x0 + 16, y0 + 16, w - 32, h - 32, gg[1]);
+    for (let i = 0; i < 220; i++) rect(x0 + 17 + hash(i, 81) * (w - 36) | 0, y0 + 17 + hash(i, 82) * (h - 36) | 0, 2, 2, gg[i % 2 ? 0 : 3]);
+    rect(GREEN.x1 * 16, GREEN.door * 16, 16, 16, '#c3bbb0');
+    return;
+  }
+  for (let i = 0; i < 90; i++) { const x = x0 + 14 + hash(i, 81) * (w - 34) | 0, y = y0 + 14 + hash(i, 82) * (h - 34) | 0; rect(x, y, 5 + i % 4 * 2, 3, snow ? '#d0e2ea' : i % 2 ? '#8a6a4a' : '#9d7d58'); }
+  for (let i = 0, x = x0 + 2; x < x0 + w - 8; x += 13, i++) { if (hash(i, 84) > .25) stone(x, y0 + 7 + (hash(i, 85) * 4 | 0), 9, 6, i); if (hash(i, 86) > .35) stone(x, y0 + h - 11 + (hash(i, 87) * 4 | 0), 9, 6, i + 40); }
+  for (let i = 0, y = y0 + 20; y < y0 + h - 16; y += 11, i++) { if (hash(i, 88) > .3) stone(x0 + 4, y, 7, 8, i + 80); if (Math.abs(y + 4 - GREEN.door * 16 - 8) > 12 && hash(i, 89) > .3) stone(x0 + w - 11, y, 7, 8, i + 99); }
+  for (let i = 0; i < 26; i++) stone(x0 + 8 + hash(i, 91) * (w - 22) | 0, y0 + 12 + hash(i, 92) * (h - 24) | 0, 3 + i % 3, 3, i + 130);
+  for (let i = 0; i < 60; i++) { const x = x0 + 6 + hash(i, 93) * (w - 16) | 0, y = y0 + 8 + hash(i, 94) * (h - 20) | 0, t = 4 + (hash(i, 95) * 6 | 0); rect(x, y - t, 1, t, gr[0]); rect(x + 2, y - t + 2, 1, t - 2, gr[3]); rect(x - 2, y - t + 3, 1, t - 3, gr[2]); }
 }
 // Iron railings round the quarry, with a gate at the top of the stairs.
 function drawIronFence(g, add, open) {
@@ -108,14 +121,44 @@ function drawIronFence(g, add, open) {
   });
   for (let r = HILL.y0; r < FENCE_Y; r++) add(r * 16 + 15, () => { const x = HILL.x0 * 16 + 7; iron(x, r * 16 - 3, 3, 19); iron(x - 1, r * 16 - 6, 5, 3, '#d8dcea'); });
 }
+// A rusted, half fallen frame with a few cracked panes left in it.
+function drawRuin(g, add) {
+  const x0 = GREEN.x0 * 16, back = GREEN.y0 * 16 + 14, front = (GREEN.y1 + 1) * 16 - 2, x1 = (GREEN.x1 + 1) * 16;
+  const rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); };
+  const beam = (ax, ay, bx, by) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay)); for (let i = 0; i <= n; i++) rect(ax + (bx - ax) * i / n - 2, ay + (by - ay) * i / n - 1, 5, 4, INK); for (let i = 0; i <= n; i++) rect(ax + (bx - ax) * i / n - 1, ay + (by - ay) * i / n, 3, 2, i % 11 < 4 ? '#a8603a' : '#8f8a86'); };
+  const post = (x, y, t, lean = 0) => beam(x, y, x + lean, y - t);
+  const pane = (x, y, w, h, cut) => {      // glass with its top smashed into points
+    for (let i = 0; i < w; i++) { const top = y + Math.round(cut * Math.abs((i % 9) - 4) / 4 + hash(x + i, 96) * 3); rect(x + i, top, 1, y + h - top, 'rgba(176,220,228,.72)'); rect(x + i, top, 1, 1, '#f4ffff'); }
+    for (let i = 0; i < h * .6; i++) rect(x + 4 + i * .5, y + h - 2 - i, 1, 1, '#3d4a63'); rect(x + w * .4, y + h * .7, 6, 1, '#f4ffff'); };
+  const vine = (x, y, t) => { for (let i = 0; i < t; i += 3) { const X = x + Math.round(Math.sin(i / 4) * 3); rect(X, y - i, 2, 3, '#2f6a44'); rect(X + (i % 2 ? 2 : -3), y - i, 3, 2, '#5a9f55'); } };
+  add(back, () => {
+    pane(x0 + 24, back - 22, 19, 20, 9); pane(x0 + 104, back - 28, 19, 26, 14);
+    for (const [x, t, l] of [[2, 32, 0], [22, 26, 0], [44, 14, 3], [70, 30, 7], [102, 33, 0], [124, 32, 0], [146, 10, -2], [158, 24, -6]]) post(x0 + x, back, t, l);
+    beam(x0 + 2, back - 32, x0 + 22, back - 26); beam(x0 + 22, back - 26, x0 + 50, back - 6); beam(x0 + 102, back - 33, x0 + 124, back - 32); beam(x0 + 124, back - 32, x0 + 141, back - 13);
+    vine(x0 + 3, back, 30); vine(x0 + 103, back, 24);
+  });
+  for (let y = GREEN.y0 + 1; y < GREEN.y1; y++) add(y * 16 + 14, () => {
+    const Y = y * 16 + 13, k = y - GREEN.y0;
+    post(x0 + 6, Y, [15, 6, 19, 11, 4][k % 5], k % 2 ? 2 : -1); if (y !== GREEN.door) post(x1 - 8, Y, [8, 17, 5, 14, 20][k % 5], k % 2 ? -3 : 0);
+    if (k === 3) { pane(x0 + 3, Y - 12, 8, 12, 6); vine(x0 + 7, Y, 16); }
+    if (k === 1) beam(x1 - 8, Y - 16, x1 - 24, Y + 2);
+  });
+  add(front, () => {
+    pane(x0 + 46, front - 9, 18, 9, 5); pane(x0 + 126, front - 11, 18, 11, 7);
+    for (const [x, t, l] of [[3, 13, -2], [24, 7, 0], [46, 11, 0], [66, 11, 0], [96, 5, 4], [126, 13, 0], [146, 13, 0], [156, 6, 2]]) post(x0 + x, front, t, l);
+    beam(x0 + 3, front - 12, x0 + 24, front - 7); beam(x0 + 74, front - 1, x0 + 94, front - 6);
+    for (let i = 0; i < 16; i++) { const x = x0 + 8 + hash(i, 97) * 144, y = front - 2 - hash(i, 98) * 10; rect(x, y, 3, 1, '#d9f4f4'); rect(x + 1, y - 1, 1, 1, '#f4ffff'); }
+    vine(x0 + 147, front, 14);
+  });
+}
 // The greenhouse walls, drawn in rows so people and crops sit inside them.
 function drawGreenhouse(g, add, built) {
   const x0 = GREEN.x0 * 16, x1 = (GREEN.x1 + 1) * 16, pane = (x, y, w, h) => { g.fillStyle = INK; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(190,232,240,.82)'; g.fillRect(x + 1, y + 1, w - 2, h - 2); g.fillStyle = '#f4ffff'; g.fillRect(x + 3, y + 3, 1, Math.max(1, h - 8)); };
-  if (!built) {          // only broken posts and footings
-    for (let x = x0 + 4; x < x1; x += 30) add(GREEN.y0 * 16 + 12, () => { const t = 8 + (x % 3) * 5; g.fillStyle = INK; g.fillRect(x - 1, GREEN.y0 * 16 + 11 - t, 6, t + 2); g.fillStyle = '#a8774c'; g.fillRect(x, GREEN.y0 * 16 + 12 - t, 4, t); });
-    add((GREEN.y1 + 1) * 16, () => { for (let x = x0 + 4; x < x1; x += 46) { g.fillStyle = INK; g.fillRect(x - 1, GREEN.y1 * 16 + 1, 6, 14); g.fillStyle = '#a8774c'; g.fillRect(x, GREEN.y1 * 16 + 2, 4, 12); } });
-    return;
-  }
+  if (!built) return drawRuin(g, add);
+  const sill = (x, y, w, h) => { g.fillStyle = INK; g.fillRect(x, y, w, h); g.fillStyle = '#a59d93'; g.fillRect(x + 1, y + 1, w - 2, h - 2); };
+  add(GREEN.y0 * 16 + 13, () => sill(x0, GREEN.y0 * 16 + 6, x1 - x0, 11));
+  for (let y = GREEN.y0 + 1; y < GREEN.y1; y++) add(y * 16 + 14, () => { sill(x0, y * 16, 15, 17); if (y !== GREEN.door) sill(x1 - 15, y * 16, 15, 17); });
+  add((GREEN.y1 + 1) * 16 - 1, () => sill(x0, GREEN.y1 * 16, x1 - x0, 16));
   add(GREEN.y0 * 16 + 14, () => { const b = (GREEN.y0 + 1) * 16; for (let x = x0; x < x1; x += 20) pane(x, b - 34, 20, 32); g.fillStyle = INK; g.fillRect(x0 - 2, b - 40, x1 - x0 + 4, 8); g.fillStyle = '#e8f4f0'; g.fillRect(x0 - 1, b - 39, x1 - x0 + 2, 6); });
   for (let y = GREEN.y0 + 1; y < GREEN.y1; y++) add(y * 16 + 15, () => { pane(x0 + 2, y * 16 - 8, 9, 24); if (y !== GREEN.door) pane(x1 - 11, y * 16 - 8, 9, 24); });
   add((GREEN.y1 + 1) * 16, () => { for (let x = x0; x < x1; x += 20) pane(x, GREEN.y1 * 16 + 2, 20, 13); });

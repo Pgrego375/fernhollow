@@ -48,6 +48,7 @@ function ambientLight() {
 function render() {
   if (title && Co.on) return;      // the lobby is open, so the title scene stays as it was
   labels = [];
+  if (!title && !!S.built.green !== paintedGreen) showSeason();
   setCursor();
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
   const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = S.loc === 'cave', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
@@ -94,8 +95,8 @@ function render() {
       if (b.id === 'house' || b.id === 'smith' || b.id === 'cottage') { const px = X + b.w * 16 - 20, py = Y - q.img.height; add(Y - 2, () => { for (let i = 0; i < 4; i++) { const t = (T * .3 + i / 4) % 1; g.globalAlpha = (1 - t) * .5; g.fillStyle = '#f4f0f4'; const r = 2 + t * 5 | 0; g.fillRect(px + Math.sin(t * 5 + i) * 3 + t * 7 - r / 2 | 0, py - 2 - t * 26 | 0, r, r); } g.globalAlpha = 1; }); }
     }
     {      // the mill's sails: they turn once it is mended
-      const mx = 29 * 16 + 8, my = 39 * 16 - 56;
-      add(39 * 16 - 2, () => { const a = S.built.mill ? T * .9 : .5; g.save(); g.translate(mx, my); g.rotate(a); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.fillStyle = INK; g.fillRect(-2, 0, 4, 32); g.fillStyle = '#a8774c'; g.fillRect(-1, 0, 2, 31); if (S.built.mill || i % 2) { g.fillStyle = INK; g.fillRect(1, 8, 10, 24); g.fillStyle = S.built.mill ? '#f4ead2' : '#aca097'; g.fillRect(2, 9, 8, S.built.mill ? 22 : 9); } } g.restore(); g.fillStyle = INK; g.fillRect(mx - 3, my - 3, 7, 7); g.fillStyle = '#c99a68'; g.fillRect(mx - 2, my - 2, 5, 5); if (S.built.mill && smeltState(S.mill).ready > 0) bubble(g, mx, 39 * 16 - 20, S.mill.job.id); });
+      const mb = BUILDINGS.find(b => b.id === 'mill'), mx = mb.door * 16 + 8, base = (mb.y + 1) * 16, my = base - 56;
+      add(base - 2, () => { const a = S.built.mill ? T * .9 : .5; g.save(); g.translate(mx, my); g.rotate(a); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.fillStyle = INK; g.fillRect(-2, 0, 4, 32); g.fillStyle = '#a8774c'; g.fillRect(-1, 0, 2, 31); if (S.built.mill || i % 2) { g.fillStyle = INK; g.fillRect(1, 8, 10, 24); g.fillStyle = S.built.mill ? '#f4ead2' : '#aca097'; g.fillRect(2, 9, 8, S.built.mill ? 22 : 9); } } g.restore(); g.fillStyle = INK; g.fillRect(mx - 3, my - 3, 7, 7); g.fillStyle = '#c99a68'; g.fillRect(mx - 2, my - 2, 5, 5); if (S.built.mill && smeltState(S.mill).ready > 0) bubble(g, mx, base - 20, S.mill.job.id); });
     }
     for (const p of PROPS) {
       const X = p.x * 16, Y = p.y * 16; if (p.off || X < cx - 48 || X > cx + vw + 32 || Y < cy - 48 || Y > cy + vh + 48) continue; let im, ox = 0;

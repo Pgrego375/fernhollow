@@ -16,7 +16,7 @@ function newState(opts) {
     name: opts.name, farm: opts.farm, look: opts.look, day: 1, time: DAY_START, gold: 300, energy: 120, maxEnergy: 120,
     bag: [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['seed_radish', 12], ['bread', 2], null, ...Array(BAG_SIZE - 8).fill(null)], sel: 0,
     tools: { hoe: 1, can: 1, axe: 1, pick: 1, rod: 1 }, obj: freshObjects(), soil: {}, animals: [], trough: 0, built: {}, people, ship: [], found: {}, weather: 'sun', tomorrow: 'sun',
-    v: 5, grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
+    v: 6, grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
     stats: { planted: 0, watered: 0, fish: 0, shipped: 0, cooked: 0, earned: 0, smelted: 0, spiders: 0, brood: 0, furnished: 0 }, done: [], job: null, jobDone: false, loc: 'out', x: 11.5 * 16, y: 9.8 * 16, dir: 0, at: Date.now()
   };
 }
@@ -59,6 +59,17 @@ function migrate(s) {
     delete s.hill; fillQuarry(s.obj); if (s.loc === 'hill') { s.loc = 'out'; s.x = (GATE_X + 1) * 16; s.y = 9 * 16; }
     for (const r of Object.values(s.crew || {})) if (r.mine?.loc === 'hill') Object.assign(r.mine, { loc: 'out', x: (GATE_X + 1) * 16, y: 9 * 16 });
     s.grove = {}; s.woods = 0; s.mill = {}; const now = S; S = s; fillGrove(s.grove); S = now; s.v = 5; s.isNew = 5;
+  }
+  if (s.v < 6) {
+    // The greenhouse and the mill moved up beside the farm. Nothing of yours on their new ground is lost.
+    const to = (list, id, n) => { const q = list.find(b => b && b[0] === id), i = list.indexOf(null); if (q) q[1] += n; else if (i >= 0) list[i] = [id, n]; else return false; return true; };
+    const refund = (id, n = 1) => to(s.bag, id, n) || to(s.chest, id, n) || s.ship.push([id, n]);
+    for (const k in s.obj) { const [x, y] = k.split(',').map(Number), o = s.obj[k]; if (!onEstate(x, y)) continue;
+      if (ITEMS[o.t]?.k === 'place') { refund(o.t); if (o.done) refund(o.t === 'hive' ? 'honey' : 'jam:' + o.id); else if (o.id) refund(o.id); if (o.job) refund(o.job.id, o.job.n - o.job.taken); } delete s.obj[k]; }
+    for (const k in s.soil) { const [x, y] = k.split(',').map(Number); if (!onEstate(x, y)) continue; const c = s.soil[k].c; if (c) refund('seed_' + c.id); delete s.soil[k]; }
+    // Whatever was growing or standing inside the old greenhouse moves with it.
+    if (s.built.green) for (const list of [s.soil, s.obj]) for (let x = 15; x <= 22; x++) for (let y = 35; y <= 39; y++) if (list[K(x, y)]) { list[K(x - 11, y - 12)] = list[K(x, y)]; delete list[K(x, y)]; }
+    s.v = 6;
   }
   for (const id in PEOPLE) s.people[id] ||= { pts: 0, met: false, talked: false, gifted: false };
   if (s.loc === 'out') { const x = Math.floor(s.x / 16), y = Math.floor((s.y - 1) / 16); if (LOCS.out.solid[y * W + x]) { s.x = 11.5 * 16; s.y = 9.8 * 16; } }
@@ -348,7 +359,7 @@ function grow() {
   const b = BUILDINGS[0];
   for (let i = 0; i < 200 && add && have < 12; i++) {
     const x = YARD.x0 + Math.random() * (YARD.x1 - YARD.x0 + 1) | 0, y = YARD.y0 + Math.random() * (YARD.y1 - YARD.y0 + 1) | 0;
-    if (ground(x, y) !== G_GRASS || LOCS.out.solid[y * W + x] || isSignTile(x, y) || (x >= b.x - 1 && x <= b.x + b.w && y <= b.y + 3)) continue;
+    if (ground(x, y) !== G_GRASS || LOCS.out.solid[y * W + x] || isSignTile(x, y) || onEstate(x, y) || (x >= b.x - 1 && x <= b.x + b.w && y <= b.y + 3)) continue;
     let clear = true; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) { const k = K(x + a, y + c); if (S.soil[k] || S.obj[k] || ground(x + a, y + c) === G_PATH) clear = false; }
     if (!clear) continue;
     const q = Math.random(); S.obj[K(x, y)] = q < .45 ? { t: 'shrub', v: Math.random() * 2 | 0, wild: 1 } : q < .7 ? { t: 'tree', k: Math.random() < .3 ? 'pine' : 'oak', v: Math.random() * 6 | 0, hp: 6, g: 1, wild: 1 } : { t: 'rock', v: Math.random() * 2 | 0, hp: 3, wild: 1 };
