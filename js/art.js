@@ -398,6 +398,14 @@ function itemSprite(id) {
     case 'raspberry': for (const [x, y] of [[6, 7], [9, 6], [12, 7], [7, 10], [11, 10], [9, 13], [9, 9]]) s.ell(x, y, 2.4, 2.4, ['#a12458', '#dd4478', '#ff90ac']); s.rect(7, 3, 5, 1, LEAF[2]).px(9, 2, LEAF[1]); break;
     case 'mushroom': s.rect(7, 9, 4, 7, '#f3e3c8').rect(10, 9, 1, 7, '#cfb898').ell(9, 7, 6.6, 4.4, ['#a8501f', '#dd8a30', '#f8bc55']).dots('#fff1c8', 6, 6, 10, 5, 12, 8, 8, 8); break;
     case 'hazelnut': s.ell(6.5, 10, 3.8, 4.2, ['#7d4a28', '#b57a40', '#dfae70']).ell(12, 11, 3.6, 4, ['#7d4a28', '#b57a40', '#dfae70']).rect(4, 4, 6, 3, LEAF[2]).rect(10, 6, 5, 2, LEAF[1]); break;
+    case 'hardwood': s.rect(2, 8, 13, 6, '#5a3840').rect(2, 8, 13, 2, '#7a5050').ell(14, 11, 2.6, 3.2, ['#9a5a48', '#d08a68']).rect(5, 3, 10, 5, '#5a3840').rect(5, 3, 10, 2, '#8a5a58').ell(14, 5.5, 2.4, 2.8, ['#9a5a48', '#d08a68']); break;
+    case 'glass': s.rect(3, 3, 12, 13, '#7aa9b5').rect(4, 4, 10, 11, '#bfe8f0').line(5, 12, 10, 5, '#ffffff').line(8, 13, 13, 7, '#e8fbff'); break;
+    case 'wildberry': for (const [x, y] of [[6, 9], [11, 8], [8, 13], [12, 12], [9, 10]]) s.ell(x, y, 2.6, 2.6, ['#4a1f6a', '#8a3aa0', '#d090e8']); s.rect(8, 3, 2, 4, LEAF[1]).rect(10, 3, 4, 2, LEAF[2]); break;
+    case 'truffle': s.blob([[9, 10, 5.5], [6, 11, 3], [12, 11, 3]], ['#1f1620', '#3a2a30', '#5a4448'], 8, .2).dots('#8a7070', 7, 8, 11, 9, 9, 12); break;
+    case 'cornmeal': case 'starch': case 'sugar': s.rect(4, 6, 10, 10, '#d9c49a').rect(4, 6, 2, 10, '#efe0bc').rect(12, 6, 2, 10, '#b89c70').rect(6, 3, 6, 3, '#d9c49a').rect(6, 5, 6, 1, '#8a5a35').ell(9, 11, 2.6, 2.6, id === 'cornmeal' ? ['#c98a1f', '#ffd95c'] : id === 'sugar' ? ['#c25590', '#ffffff'] : ['#8a5a35', '#dba964']); break;
+    case 'oil': s.rect(6, 6, 7, 10, '#e2a21c').rect(6, 6, 2, 10, '#ffd850').rect(8, 3, 3, 3, '#c9d8dc').rect(8, 2, 3, 1, '#8a5a35').rect(7, 9, 5, 4, '#fff3dc'); break;
+    case 'honey': s.rect(4, 7, 10, 9, '#e8a024').rect(4, 7, 2, 9, '#ffd060').rect(4, 4, 10, 3, '#a8643a').rect(7, 10, 4, 3, '#fff3dc'); break;
+    case 'hive': s.rect(4, 6, 10, 4, '#e9c46a').rect(3, 10, 12, 4, '#d9a840').rect(6, 3, 6, 3, '#f4d888').rect(4, 14, 2, 3, W[1]).rect(12, 14, 2, 3, W[1]).rect(7, 11, 4, 2, '#3a2a2a'); break;
     case 'sprinkler': s.rect(8, 7, 2, 7, '#8c94a8').rect(5, 14, 8, 2, '#cf7f45').ell(9, 6, 3.4, 2.4, ['#96532f', '#cf7f45', '#f7bb80']).dots('#8fdcff', 3, 4, 2, 7, 15, 4, 16, 7, 9, 1, 5, 2, 13, 2); break;
     case 'lantern': s.rect(5, 6, 8, 9, W[0]).rect(6, 7, 6, 7, '#ffd86a').rect(7, 8, 3, 4, '#fff6c8').rect(4, 4, 10, 2, W[1]).rect(4, 15, 10, 1, W[1]).rect(7, 2, 4, 1, W[2]).px(7, 3, W[2]).px(10, 3, W[2]); break;
     case 'fence': s.rect(3, 4, 3, 12, W[2]).rect(12, 4, 3, 12, W[2]).rect(5, 4, 1, 12, W[1]).rect(14, 4, 1, 12, W[1]).rect(1, 7, 16, 2, W[3]).rect(1, 11, 16, 2, W[3]); break;
@@ -482,13 +490,6 @@ function buildStatic() {
     s.rect(1, 3, 34, 2, WOOD[1]).rect(1, 29, 34, 14, WOOD[2]).rect(1, 28, 34, 3, WOOD[3]).rect(1, 42, 34, 2, WOOD[0]); for (const x of [9, 18, 27]) s.rect(x, 31, 1, 11, WOOD[1]);
     const goods = v ? [['#6fa8c9', '#a4d4e6'], ['#e8a83a', '#ffe08a'], ['#8a62ad', '#c9b2ea']] : [['#c0394f', '#ff8a90'], ['#e8702c', '#ffb45c'], ['#4f9a5a', '#a9dc74']];
     goods.forEach(([c, l], i) => { const x = 5 + i * 10; s.rect(x, 25, 8, 3, '#8a5a35').ell(x + 2.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 5.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 4, 21.5, 2.4, 2.4, [c, c, l]); });
-  }));
-  ART.gate = [0, 1].map(open => mk(32, 34, s => {
-    s.rect(0, 6, 32, 28, ROCK[2]).rect(2, 2, 28, 6, ROCK[2]).rect(5, 0, 22, 4, ROCK[3]).rect(0, 6, 2, 28, ROCK[3]).rect(30, 6, 2, 28, ROCK[0]);
-    for (let y = 9; y < 34; y += 6) s.rect(0, y, 4, 1, ROCK[0]).rect(28, y, 4, 1, ROCK[0]);
-    s.rect(4, 6, 24, 28, '#241a2c');
-    if (open) s.rect(4, 6, 4, 28, WOOD[1]).rect(24, 6, 4, 28, WOOD[1]).rect(8, 30, 16, 4, '#a9a4b3').rect(8, 26, 16, 3, '#85808f').rect(8, 22, 16, 3, '#5f5a70');
-    else s.rect(5, 7, 22, 27, WOOD[2]).rect(5, 7, 22, 2, WOOD[3]).rect(11, 9, 1, 25, WOOD[0]).rect(16, 7, 1, 27, WOOD[0]).rect(21, 9, 1, 25, WOOD[0]).rect(5, 12, 22, 3, '#4f5266').rect(5, 26, 22, 3, '#4f5266').rect(17, 17, 7, 6, '#ffd86a').rect(18, 15, 5, 3, '#e0a030').rect(20, 19, 1, 3, INK);
   }));
   ART.sign = mk(18, 20, s => { s.rect(8, 11, 3, 8, WOOD[1]).rect(8, 11, 1, 8, WOOD[2]).rect(1, 2, 16, 10, WOOD[2]).rect(1, 2, 16, 2, WOOD[3]).rect(1, 11, 16, 1, WOOD[0]).rect(3, 5, 12, 1, '#4a3038').rect(3, 7, 9, 1, '#4a3038').rect(3, 9, 11, 1, '#4a3038'); });
   ART.trough = [0, 1].map(f => mk(34, 14, s => { s.rect(2, 5, 30, 7, WOOD[1]).rect(2, 5, 30, 2, WOOD[3]).rect(3, 7, 28, 2, f ? '#e2b84c' : '#3f2a28').rect(4, 11, 3, 2, WOOD[0]).rect(27, 11, 3, 2, WOOD[0]); if (f) for (let i = 0; i < 12; i++) s.px(4 + i * 2.2, 4 + i % 2 * 2, '#f7dd85'); }));

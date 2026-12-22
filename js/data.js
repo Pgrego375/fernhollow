@@ -79,6 +79,16 @@ const ITEMS = {
   slab:    { n: 'Stone path', p: 1, k: 'place', d: 'You walk a little faster on it.' },
   furnace: { n: 'Furnace', p: 80, k: 'place', d: 'Smelts ore into bars. Also burns wood into coal.' },
   jar:     { n: 'Preserves jar', p: 90, k: 'place', d: 'Turns one crop into jam overnight, worth over twice as much.' },
+  hardwood:{ n: 'Hardwood', p: 25, d: 'Dense timber from the old trees in the grove. Needs a copper axe.' },
+  glass:   { n: 'Glass pane', p: 30, d: 'Made in the furnace from stone and coal.' },
+  wildberry:{ n: 'Wild berries', p: 34, e: 16, d: 'Picked in the forest grove.' },
+  truffle: { n: 'Black truffle', p: 210, e: 25, d: 'Rare. Hides among the roots in the grove.' },
+  cornmeal:{ n: 'Cornmeal', p: 210, e: 30, d: 'Ground at the mill.' },
+  oil:     { n: 'Sunflower oil', p: 150, d: 'Pressed at the mill.' },
+  sugar:   { n: 'Beet sugar', p: 95, e: 10, d: 'Boiled down at the mill.' },
+  starch:  { n: 'Potato flour', p: 125, d: 'Ground at the mill.' },
+  honey:   { n: 'Honey', p: 90, e: 30, d: 'From your beehives.' },
+  hive:    { n: 'Beehive', p: 80, k: 'place', d: 'Gives honey every 3 days, except in winter.' },
   salad:   { n: 'Garden salad', p: 95, e: 45 , d: 'Crisp and green.' },
   grilled: { n: 'Grilled fish', p: 90, e: 50, d: 'Charred on the outside, tender inside.' },
   omelette:{ n: 'Herb omelette', p: 230, e: 70, d: 'Fluffy, with a little milk.' },
@@ -111,7 +121,8 @@ const CRAFT = [
   { id: 'lantern', make: 1, need: [['wood', 5], ['coal', 1]] },
   { id: 'sprinkler', make: 1, need: [['cubar', 1], ['stone', 8]] },
   { id: 'jar', make: 1, need: [['wood', 20], ['stone', 12], ['cubar', 1]] },
-  { id: 'bait', make: 5, need: [['shell', 1]] }
+  { id: 'bait', make: 5, need: [['shell', 1]] },
+  { id: 'hive', make: 1, need: [['wood', 30], ['cubar', 1], ['wildberry', 4]] }
 ];
 const COOK = [
   { id: 'grilled', make: 1, need: [['anyfish', 1]] },
@@ -124,15 +135,16 @@ const COOK = [
 const GROUPS = {
   anyfish:   { n: 'any fish', ids: Object.keys(FISH).filter(f => f !== 'moonkoi') },
   anycrop:   { n: 'any root or leaf crop', ids: ['radish', 'potato', 'beet', 'kale', 'tomato', 'corn'] },
-  anyforage: { n: 'any foraged plant', ids: ['leek', 'primrose', 'raspberry', 'mushroom', 'hazelnut', 'poppy', 'snowdrop'] },
-  anyberry:  { n: 'any berries', ids: ['strawberry', 'blueberry', 'raspberry', 'grape'] }
+  anyforage: { n: 'any foraged plant', ids: ['leek', 'primrose', 'raspberry', 'mushroom', 'hazelnut', 'poppy', 'snowdrop', 'wildberry'] },
+  anyberry:  { n: 'any berries', ids: ['strawberry', 'blueberry', 'raspberry', 'grape', 'wildberry'] }
 };
 
 // Smelting: minutes is game time for each one made.
 const SMELT = [
   { id: 'cubar', need: [['copper', 3], ['coal', 1]], minutes: 40 },
   { id: 'febar', need: [['iron', 3], ['coal', 1]], minutes: 60 },
-  { id: 'coal', need: [['wood', 6]], minutes: 20 }
+  { id: 'coal', need: [['wood', 6]], minutes: 20 },
+  { id: 'glass', need: [['stone', 4], ['coal', 1]], minutes: 30 }
 ];
 const SWORDS = [
   { id: 'sword1', cost: 150, need: [] },
@@ -230,7 +242,7 @@ const GOALS = [
   { id: 'cook', t: 'Cook a meal at home', hint: 'Use the stove in your house.', at: s => s.stats.cooked, of: 1, pay: 150 },
   { id: 'friend', t: 'Reach 3 hearts with someone', hint: 'Talk every day and bring gifts they like.', at: s => Math.max(...Object.values(s.people).map(p => Math.floor(p.pts / 100))), of: 3, pay: 400 },
   { id: 'barn', t: 'Rebuild the barn', hint: 'Bring 80 wood, 40 stone and 800 gold to the barn door.', at: s => +!!s.built.barn, of: 1, pay: 500 },
-  { id: 'brood', t: 'Defeat the brood mother', hint: 'She nests at the far end of the cave and holds the key to the hill door. Bring food and a good sword.', at: s => s.stats.brood, of: 1, pay: 800 },
+  { id: 'brood', t: 'Defeat the brood mother', hint: 'She nests at the far end of the cave and holds the key to the quarry gate. Bring food and a good sword.', at: s => s.stats.brood, of: 1, pay: 800 },
   { id: 'species', t: 'Catch 8 kinds of fish', hint: 'Season, weather, time and place all matter.', at: s => Object.keys(FISH).filter(f => s.found[f]).length, of: 8, pay: 700 },
   { id: 'rich', t: 'Earn 15,000 gold in total', hint: 'Jam, cooking and animals pay best.', at: s => s.stats.earned, of: 15000, pay: 1500 }
 ];

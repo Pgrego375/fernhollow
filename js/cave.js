@@ -104,7 +104,7 @@ function hurtFoe(f, dmg, ang, by) {
   if (f.type === 'brood' && f.hp < F.hp / 2 && !f.called) { f.called = 1; for (let i = 0; i < 3; i++) foes.push({ id: 900 + i, type: 'tiny', x: f.x + rnd(-14, 14), y: f.y + rnd(-8, 14), hx: f.hx, hy: f.hy, hp: FOES.tiny.hp, st: 'chase', t: .6, vx: 0, vy: 0, anim: 0, f: 0, hit: 0 }); }
   if (f.hp > 0) return;
   foes.splice(foes.indexOf(f), 1); puff(f.x, f.y, ['#8fd06a', '#5a3f7a', '#c7f08a'], f.type === 'brood' ? 50 : 16, 48); if (f.id < 900) S.cave.dead.push(f.id);
-  if (f.type === 'brood') { S.cave.brood = S.day; S.stats.brood++; if (!S.key) { S.key = 1; UI.toast('She dropped a heavy iron key. It fits the door on the hill.', 1); } } else if (f.type !== 'tiny') S.stats.spiders++;
+  if (f.type === 'brood') { S.cave.brood = S.day; S.stats.brood++; if (!S.key) { S.key = 1; UI.toast('She dropped a heavy iron key. It fits the gate on the hill.', 1); } } else if (f.type !== 'tiny') S.stats.spiders++;
   if (by === undefined) foeLoot(f.type); else { Co.sendLoot(by, f.type); checkGoal(); }
 }
 function hurtPlayer(n, x, y) {

@@ -16,7 +16,7 @@ const UI = (() => {
   let current = null, tab = 'bag', selBag = -1, hotDirty = true, lastFocus = null;
   const panel = $('panel'), shade = $('shade');
   function show(kids, low) { const top = panel.scrollTop, same = panel.dataset.v === current; panel.replaceChildren(...kids.flat().filter(Boolean)); panel.dataset.v = current; shade.className = low ? 'low' : ''; if (!same) $('toasts').replaceChildren(); if (shade.hidden) lastFocus = document.activeElement; shade.hidden = false; paused = true; Input.release(); if (same) panel.scrollTop = top; else { panel.scrollTop = 0; panel.focus({ preventScroll: true }); } hud(); }
-  function close() { if (shade.hidden) return; if (current === 'lobby' && Co.on && !Co.started) return; if (current === 'waiting') Co.sleep(false); shade.hidden = true; current = null; panel.dataset.v = ''; if (!title) paused = false; hotDirty = true; hud(); checkIf(); }
+  function close() { if (shade.hidden) return; if (current === 'lobby' && Co.on && !Co.started) return; if (current === 'waiting') Co.sleep(false); if (panel.contains(document.activeElement)) document.activeElement.blur(); shade.hidden = true; current = null; panel.dataset.v = ''; if (!title) paused = false; hotDirty = true; hud(); checkIf(); }
   const checkIf = () => { if (S && !title) checkGoal(); };
   const head = (t, x) => el('div', { class: 'head' }, el('h2', {}, t), btn(x || 'Close', close, 'alt'));
 
@@ -72,6 +72,12 @@ const UI = (() => {
         el('h3', {}, `In the box: ${money(total)}`), S.ship.length ? el('div', { class: 'grid' }, S.ship.map((s, i) => slotEl(s, i, false, () => { if (give(s[0], s[1], true)) { S.found[s[0]] -= s[1]; S.ship.splice(i, 1); Sound.play('pick'); redraw(); } }))) : el('p', {}, 'Empty.')];
     },
     board() { const j = S.job; return [head('Notice board'), j ? el('div', { class: 'item ' + (S.jobDone ? 'done' : '') }, ic(j.id), el('div', {}, el('b', {}, `${PEOPLE[j.who].n} wants ${j.n} ${item(j.id).n.toLowerCase()}`), el('p', {}, S.jobDone ? 'Done. A new job goes up tomorrow.' : `Hand it over in person today. You have ${count(j.id)}.`)), el('span', { class: 'price' }, money(j.pay))) : el('p', {}, 'Nothing today. Look again tomorrow.'), el('p', {}, `Tomorrow’s weather: ${{ sun: 'clear skies', rain: 'rain', snow: 'snow' }[S.tomorrow]}. Season ends in ${DAYS_PER_SEASON - dayOf() + 1} day${dayOf() === DAYS_PER_SEASON ? '' : 's'}.`)]; },
+    mill: () => V.furnace('mill'),
+    project(id) {
+      const p = PROJECTS[id], ok = p.need.every(([i, n]) => count(i) >= n) && S.gold >= p.gold;
+      if (S.built[id]) return [head(p.n), el('p', {}, 'It is finished.')];
+      return [head(p.n), el('p', {}, p.d), el('p', {}, 'Needs ', needText(p.need), el('span', { class: S.gold >= p.gold ? 'ok' : 'short' }, `, ${money(p.gold)}`)), el('div', { class: 'choices' }, btn('Build it', () => { p.need.forEach(([i, n]) => take(i, n)); spend(p.gold); S.built[id] = true; Sound.play('goal'); close(); toast(`${p.n} is ready.`, 1); }, '', !ok), btn('Not yet', close, 'alt'))];
+    },
     coop: () => home('coop', 'The coop', [['wood', 30], ['stone', 15]], 0, 'Dusty, but the frame is good. Fixed up, it holds 6 hens.'),
     barn: () => home('barn', 'The barn', [['wood', 80], ['stone', 40]], 800, 'It needs a proper rebuild. It will hold 4 cows and 4 sheep.'),
     shop(who) {
@@ -85,15 +91,15 @@ const UI = (() => {
       return [head(`${p.n}: ${p.job.toLowerCase()}`), el('p', {}, 'You have ', el('span', { class: 'price' }, money(S.gold))), el('div', { class: 'list' }, rows)];
     },
     furnace(key) {
-      const o = S.obj[key]; if (!o) return [head('Furnace')]; const s = smeltState(o), j = o.job;
-      if (j) { const r = smeltInfo(j.id), done = (j.taken + s.ready) / j.n; return [head('Furnace'), el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(j.id), el('div', {}, el('b', {}, `${item(j.id).n}: ${j.taken + s.ready} of ${j.n} made`), el('p', {}, s.left ? `Next one in about ${s.wait} minutes, game time. It keeps burning while you work or sleep.` : 'All done.'))), el('div', { class: 'meter' }, el('i', { style: `width:${done * 100}%` })), el('div', { class: 'choices' }, btn(s.ready ? `Take ${s.ready} ${item(j.id).n.toLowerCase()}` : 'Nothing ready yet', () => { takeSmelt(o); redraw(); }, '', !s.ready), btn('Close', close, 'alt'))]; }
-      return [head('Furnace'), el('p', {}, 'Choose what to smelt. It works on its own once it is lit.'), el('div', { class: 'list' }, SMELT.map(r => { const max = Math.min(10, ...r.need.map(([id, n]) => Math.floor(count(id) / n))), go = n => { startSmelt(o, r, n); redraw(); }; return el('div', { class: 'item' }, ic(r.id), el('div', {}, el('b', {}, item(r.id).n), el('p', {}, needText(r.need)), el('p', {}, `${r.minutes} minutes each`)), el('div', { class: 'btns' }, btn('Smelt 1', () => go(1), '', max < 1), max > 1 && btn(`Smelt ${max}`, () => go(max), 'alt'))); }))];
+      const o = key === 'mill' ? S.mill : S.obj[key], name = key === 'mill' ? 'The mill' : 'Furnace', list = key === 'mill' ? MILL : SMELT; if (!o) return [head(name)]; const s = smeltState(o), j = o.job;
+      if (j) { const r = smeltInfo(j.id), done = (j.taken + s.ready) / j.n; return [head(name), el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(j.id), el('div', {}, el('b', {}, `${item(j.id).n}: ${j.taken + s.ready} of ${j.n} made`), el('p', {}, s.left ? `Next one in about ${s.wait} minutes, game time. It keeps going while you work or sleep.` : 'All done.'))), el('div', { class: 'meter' }, el('i', { style: `width:${done * 100}%` })), el('div', { class: 'choices' }, btn(s.ready ? `Take ${s.ready} ${item(j.id).n.toLowerCase()}` : 'Nothing ready yet', () => { takeSmelt(o); redraw(); }, '', !s.ready), btn('Close', close, 'alt'))]; }
+      return [head(name), el('p', {}, key === 'mill' ? 'Choose what to grind or press. The sails do the work.' : 'Choose what to smelt. It works on its own once it is lit.'), el('div', { class: 'list' }, list.map(r => { const max = Math.min(10, ...r.need.map(([id, n]) => Math.floor(count(id) / n))), go = n => { startSmelt(o, r, n); redraw(); }; return el('div', { class: 'item' }, ic(r.id), el('div', {}, el('b', {}, item(r.id).n), el('p', {}, needText(r.need)), el('p', {}, `${r.minutes} minutes each`)), el('div', { class: 'btns' }, btn(key === 'mill' ? 'Make 1' : 'Smelt 1', () => go(1), '', max < 1), max > 1 && btn(`${key === 'mill' ? 'Make' : 'Smelt'} ${max}`, () => go(max), 'alt'))); }))];
     },
     chest() {
       const put = (from, to, i) => { const s = from[i]; if (!s) return; const t = to.find(q => q && q[0] === s[0]); if (t) t[1] += s[1]; else { const f = to.indexOf(null); if (f < 0) { toast('There is no room.'); Sound.play('no'); return; } to[f] = s; } from[i] = null; Sound.play('plant'); hotDirty = true; redraw(); };
       return [head('Storage chest'), el('p', {}, 'Tap a stack to move it across.'), el('h3', {}, 'In the chest'), el('div', { class: 'grid bag plain' }, S.chest.map((s, i) => slotEl(s, i, false, () => put(S.chest, S.bag, i)))), el('h3', {}, 'Your bag'), el('div', { class: 'grid bag' }, S.bag.map((s, i) => slotEl(s, i, false, () => put(S.bag, S.chest, i))))];
     },
-    news: () => [head('What’s new', 'Play'), el('p', {}, 'Your farm came along safely. Here is what changed while you were away.'), el('div', { class: 'list' }, [['pick', 'The quarry is up the hill', S.key ? 'Stairs north of the village square lead to it. You beat the brood mother, so you already have the key to the door.' : 'Stairs north of the village square lead to it, behind a locked door. The brood mother in the cave has the key. The cave has copper, coal and iron meanwhile.'], ['sword2', 'The cave', 'It is past your barn, up the gravel path. Swords take a moment between swings.'], ['wood', 'Signs', 'Click or tap a wooden sign to read it.'], ['seed_radish', 'Longer seasons', 'Each season lasts 30 days. The calendar is in the menu.']].map(([i, t, d]) => el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(i), el('div', {}, el('b', {}, t), el('p', {}, d)))))],
+    news: () => [head('What’s new', 'Play'), el('p', {}, 'Your farm came along safely. Here is what changed while you were away.'), el('div', { class: 'list' }, [['pick', 'The quarry is up the hill', S.key ? 'Stairs north of the village square lead to it. You beat the brood mother, so you already have the key to the gate.' : 'Stairs north of the village square lead to it, behind a locked iron fence. The brood mother in the cave has the key. The cave has copper, coal and iron meanwhile.'], ['sword2', 'The cave', 'It is past your barn, up the gravel path. Swords take a moment between swings.'], ['wood', 'Signs', 'Click or tap a wooden sign to read it.'], ['hardwood', 'New places', 'A fallen log west of the farm, an old mill and a greenhouse in the south, and a silo by the pasture.'], ['seed_radish', 'Longer seasons', 'Each season lasts 30 days. The calendar is in the menu.']].map(([i, t, d]) => el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(i), el('div', {}, el('b', {}, t), el('p', {}, d)))))],
     win: () => [head('Fernhollow is home', 'Keep playing'), el('p', {}, `${S.name}, a year ago nobody lit the lamps out here. Now there is smoke from your chimney, your jam in Odette’s window and six people who wave when you cross the bridge.`), el('p', {}, 'You finished every goal in the journal. The farm goes on for as long as you like: fill the Finds page, catch the moon koi, or plant one more field.')]
   };
   // Maren's shop
@@ -160,7 +166,7 @@ const UI = (() => {
     custom('join', [headBack('Join a farm'), el('p', {}, 'Type the code your host sees in the lobby.'), el('form', { onsubmit: go }, box, el('div', { class: 'choices' }, el('button', { type: 'submit', class: 'btn' }, 'Next')))]);
   }
   function waiting() { custom('waiting', [el('h2', {}, 'Tucked in'), el('p', {}, `The day ends when everyone is asleep. ${Co.asleep()} of ${Co.count()} in bed.`), el('div', { class: 'choices' }, btn('Get up', close, 'alt'))]); }
-  const LIVE = ['menu', 'shop', 'chest', 'ship', 'board', 'coop', 'barn', 'furnace'];
+  const LIVE = ['menu', 'shop', 'chest', 'ship', 'board', 'coop', 'barn', 'furnace', 'mill', 'project'];
   const refresh = () => { if (!shade.hidden && LIVE.includes(current) && !document.activeElement?.matches('#panel input')) redraw(); };
   function ask(text, opts) { current = 'ask'; show([el('p', { style: 'font-size:25px' }, text), el('div', { class: 'choices' }, opts.map(([l, f], i) => btn(l, () => { close(); f && f(); }, i ? 'alt' : '')))], true); }
   function morning(sold, total, notes) {
@@ -178,7 +184,7 @@ const UI = (() => {
   function dev() {
     const done = t => { devSaid = t; hotDirty = true; ART.icons = {}; checkGoal(); hud(); dev(); };
     const got = (id, n) => { const ok = give(id, n, true); done(ok ? `Added ${n} x ${item(id).n}.` : 'Your bag is full.'); };
-    const RES = ['wood', 'stone', 'copper', 'iron', 'coal', 'cubar', 'febar', 'gem', 'silk', 'fang', 'hay'];
+    const RES = ['wood', 'hardwood', 'glass', 'stone', 'copper', 'iron', 'coal', 'cubar', 'febar', 'gem', 'silk', 'fang', 'hay'];
     const ids = [...new Set([...Object.keys(ITEMS), ...Object.keys(CROPS), ...Object.keys(CROPS).map(c => 'seed_' + c), ...Object.keys(FISH), ...COOK.map(r => r.id)])].sort((a, b) => item(a).n.localeCompare(item(b).n));
     const sel = el('select', { id: 'd-item', 'aria-label': 'Item' }, ids.map(id => el('option', { value: id }, item(id).n))), num = el('input', { type: 'text', id: 'd-num', inputmode: 'numeric', 'aria-label': 'How many' });
     sel.value = dev.last || 'wood'; num.value = dev.n || '10';
@@ -189,7 +195,7 @@ const UI = (() => {
       el('h3', {}, 'Shortcuts'), el('div', { class: 'choices' },
         btn('All resources x50', () => { const full = RES.filter(id => !give(id, 50, true)); done(full.length ? 'Your bag filled up. Store something and try again.' : 'Resources added.'); }),
         btn('Best tools', () => { for (const t in S.tools) S.tools[t] = 3; S.water = canHolds(); done('All tools are iron.'); }),
-        btn('Best sword', () => got('sword4', 1)), btn('Quarry key', () => { S.key = 1; done('You have the key to the hill door.'); }), btn('Full energy and health', () => { S.energy = S.maxEnergy; S.hp = 100; S.water = canHolds(); done('Topped up.'); }),
+        btn('Best sword', () => got('sword4', 1)), btn('Quarry key', () => { S.key = 1; done('You have the key to the quarry gate.'); }), btn('Full energy and health', () => { S.energy = S.maxEnergy; S.hp = 100; S.water = canHolds(); done('Topped up.'); }),
         btn('Grow all crops', () => { for (const k in S.soil) { const c = S.soil[k].c; if (c) c.a = CROPS[c.id].days; } done('Crops are ripe.'); }),
         btn('Animals ready', () => { for (const a of S.animals) a.ready = true; done('Animals have something for you.'); }),
         btn('Next day', () => jump(1)), btn('Next season', () => jump(DAYS_PER_SEASON - dayOf() + 1)))]);
