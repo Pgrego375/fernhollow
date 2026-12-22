@@ -51,7 +51,6 @@ function refreshGates() {
   paintCave(caveOpen, DUNGEONS[S.loc]);
 }
 const DASH = { t: 0, cool: 0, dx: 0, dy: 0, safe: null, hit: null }, CD = { slam: 0, bolt: 0 };
-let shots = [];
 // Crevices can be dashed over. Flames need the phase dash.
 const GAPS = () => S.loc === 'hall' ? [...HALL.crevice, ...(knows('phase') ? HALL.flame : [])] : isDungeon(S.loc) ? caveGates.filter(g => g.gate === 'dash' || (g.gate === 'phase' && knows('phase'))).flatMap(g => g.tiles) : [];
 const isGap = (x, y) => GAPS().some(([a, b]) => a === x && b === y);
@@ -85,17 +84,7 @@ function slam() {
 function bolt() {
   if (!knows('bolt') || CD.bolt > 0 || paused || !isDungeon(S.loc) || !needSword()) return;
   CD.bolt = 2.5; let [dx, dy] = DIR[P.dir], best = 150; for (const f of foes) { const d = Math.hypot(f.x - P.x, f.y - P.y + 8); if (d < best) { best = d; dx = (f.x - P.x) / d; dy = (f.y - P.y + 8) / d; } }
-  faceTo(P.x + dx * 20, P.y + dy * 20); shots.push({ x: P.x, y: P.y - 8, dx, dy, t: .8, w: held() }); Sound.play('leap');
-}
-function updateShots(dt) {
-  DASH.cool -= dt; CD.slam -= dt; CD.bolt -= dt;
-  for (const s of shots) {
-    s.t -= dt; s.x += s.dx * 220 * dt; s.y += s.dy * 220 * dt;
-    fx.push({ x: s.x + rnd(-2, 2), y: s.y + rnd(-2, 2), vx: 0, vy: 0, g: 0, life: .16, t: 0, c: pickOf(['#ffd86a', '#ff9a3c', '#fff6c8']), s: 3 });
-    const f = foes.find(f => Math.hypot(f.x - s.x, f.y - s.y) < FOES[f.type].r + 5);
-    if (f) { s.t = 0; hurtFoe(f, Math.round(item(s.w).dmg * .9 * damageMul(s.w)), Math.atan2(s.dy, s.dx)); } else if (solidAt(Math.floor(s.x / 16), Math.floor((s.y + 6) / 16))) s.t = 0;
-  }
-  shots = shots.filter(s => s.t > 0);
+  faceTo(P.x + dx * 20, P.y + dy * 20); fireShot({ dx, dy, dmg: Math.round(item(held()).dmg * .9 * damageMul(held())) }); Sound.play('leap');
 }
 
 // ---------- the entrance hall ----------
@@ -195,15 +184,16 @@ function gormPanel() {
   const row = (icon, title, body, button) => el('div', { class: 'item' }, icon, el('div', {}, el('b', {}, title), body), el('div', { class: 'btns' }, button));
   const again = f => () => { f(); gormPanel(); };
   let list;
+  if (gormTab === 'craft') list = Object.entries(ARMS).map(([id, a]) => row(ic(id), a.n, [el('p', {}, `${a.d} Damage ${a.dmg}.`), el('p', {}, 'Needs ', needText(a.need))], btn(have(id) ? 'Owned' : 'Craft', again(() => { if (give(id)) { a.need.forEach(([i, n]) => take(i, n)); Sound.play('goal'); checkGoal(); } }), '', have(id) || !afford(a.need, 0))));
   if (gormTab === 'weapons') list = [...WEAPONS.filter(w => !w.after || S.delve.beaten[w.after]).map(w => row(ic(w.id), item(w.id).n, [el('p', {}, `${item(w.id).d} Damage ${item(w.id).dmg}.`), price(w.need, w.cost)], btn(have(w.id) ? 'Owned' : 'Buy', again(() => { if (give(w.id)) pay(w.need, w.cost); }), '', have(w.id) || !afford(w.need, w.cost) || !room(w.id)))),
     ...[['seed_glowcap', 'cave', 60], ['seed_pepper', 'cave2', 90], ['seed_starfruit', 'cave3', 300]].filter(([, a]) => S.delve.beaten[a]).map(([id, , c]) => row(ic(id), item(id).n, [el('p', {}, item(id).d), price([], c)], btn('Buy', again(() => { if (give(id)) pay([], c); }), '', S.gold < c || !room(id))))];
-  if (gormTab === 'forge') { const owned = WEAPONS.filter(w => have(w.id)); list = owned.length ? owned.map(w => { const lv = S.hero.forge[w.id] || 0, next = FORGE[lv]; return row(ic(w.id), `${item(w.id).n}${lv ? ' +' + lv : ''}`, next ? [el('p', {}, `Upgrade to +${lv + 1}: 15% more damage.`), price(next.need, next.cost)] : el('p', {}, 'As sharp as it will ever be.'), next && btn('Upgrade', again(() => { pay(next.need, next.cost); S.hero.forge[w.id] = lv + 1; }), '', !afford(next.need, next.cost))); }) : [el('p', {}, 'Bring me a weapon and I will make it better.')]; }
+  if (gormTab === 'forge') { const owned = [...WEAPONS, ...Object.keys(ARMS).map(id => ({ id }))].filter(w => have(w.id)); list = owned.length ? owned.map(w => { const lv = S.hero.forge[w.id] || 0, next = FORGE[lv]; return row(ic(w.id), `${item(w.id).n}${lv ? ' +' + lv : ''}`, next ? [el('p', {}, `Upgrade to +${lv + 1}: 15% more damage.`), price(next.need, next.cost)] : el('p', {}, 'As sharp as it will ever be.'), next && btn('Upgrade', again(() => { pay(next.need, next.cost); S.hero.forge[w.id] = lv + 1; }), '', !afford(next.need, next.cost))); }) : [el('p', {}, 'Bring me a weapon and I will make it better.')]; }
   if (gormTab === 'armor') list = Object.entries(ARMORS).map(([id, a]) => { const own = S.hero.armors.includes(id), on = S.hero.armor === id; return row(ic(id), a.n, [el('p', {}, a.d), !own && price(a.need, a.cost)], own ? btn(on ? 'Wearing' : 'Wear', again(() => { S.hero.armor = id; }), '', on) : btn('Make', again(() => { pay(a.need, a.cost); S.hero.armors.push(id); S.hero.armor = id; }), '', !afford(a.need, a.cost))); });
   const lv = heroLevel();
   UI.panel('gorm', [el('div', { class: 'head' }, el('h2', {}, 'Gorm'), btn('Close', UI.close, 'alt')),
     el('p', {}, 'Steel for good coin and what you dig up. The keys to the deeper doors are with the things behind them.'),
     el('p', {}, `You are level ${lv}. ${lv < MAX_LEVEL ? `${XP_AT(lv + 1) - S.hero.xp} experience to the next.` : 'There is nothing left to teach you.'}`),
-    el('div', { class: 'tabs' }, [['weapons', 'Weapons'], ['forge', 'Upgrade'], ['armor', 'Armor']].map(([id, n]) => btn(n, () => { gormTab = id; gormPanel(); }, gormTab === id ? '' : 'alt', false, { 'aria-pressed': String(gormTab === id) }))),
+    el('div', { class: 'tabs' }, [['weapons', 'Buy'], ['craft', 'Craft'], ['forge', 'Upgrade'], ['armor', 'Armor']].map(([id, n]) => btn(n, () => { gormTab = id; gormPanel(); }, gormTab === id ? '' : 'alt', false, { 'aria-pressed': String(gormTab === id) }))),
     el('div', { class: 'list' }, list)]);
 }
 

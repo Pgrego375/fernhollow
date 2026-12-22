@@ -207,6 +207,7 @@ function render() {
   const amb = ambientLight();
   if (amb !== '#ffffff') { lg.globalCompositeOperation = 'source-over'; lg.fillStyle = amb; lg.fillRect(0, 0, vw, vh); lg.globalCompositeOperation = 'lighter'; lg.globalAlpha = out || grove ? lamp * .8 : cave ? .85 : clamp((S.time - 1080) / 150, 0, 1) * .75; for (const [x, y, r, c] of lights) lg.drawImage(glow(r, c), x - r - cx | 0, y - r - cy | 0); lg.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.drawImage(lightCv, 0, 0); g.globalCompositeOperation = 'source-over'; }
   if (cave) drawWarnings(g, cx, cy);
+  drawShots(g, cx, cy);
   if ((out || grove) && S.weather === 'rain') { g.fillStyle = 'rgba(190,220,245,.55)'; const n = vw * vh / 700 | 0; for (let i = 0; i < n; i++) { const sp = 260 + hash(i, 2) * 120, x = ((hash(i, 1) * (vw + 60) - T * 50 - cx) % (vw + 20) + vw + 20) % (vw + 20), y = ((hash(i, 3) * vh + T * sp - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, 1, 3); g.fillRect((x | 0) - 1, (y | 0) + 3, 1, 3); if (i % 5 === 0) g.fillRect(hash(i, T * 6 | 0) * vw | 0, hash(i, T * 6 | 0, 9) * vh | 0, 2, 1); } }
   if ((out || grove) && S.weather === 'snow') { g.fillStyle = 'rgba(255,255,255,.9)'; const n = vw * vh / 900 | 0; for (let i = 0; i < n; i++) { const s = i % 4 ? 1 : 2, x = ((hash(i, 1) * vw + Math.sin(T + i) * 6 - T * 8 - cx) % vw + vw) % vw, y = ((hash(i, 3) * vh + T * (18 + hash(i, 2) * 18) - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, s, s); } }
 }

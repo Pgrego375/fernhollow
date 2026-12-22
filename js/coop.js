@@ -3,7 +3,7 @@
 // Everyone runs the game themselves. Ten times a second each one sends what they changed on the
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
-  const VERSION = 13;      // bump with every release, together with the ?v= numbers in index.html
+  const VERSION = 14;      // bump with every release, together with the ?v= numbers in index.html
   const C = { VERSION, on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
   const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
@@ -91,6 +91,7 @@ const Co = (() => {
     else if (m.t === 'foes') { toAll(m, pid); foesFrom(m); }
     else if (m.t === 'xp') { toAll(m, pid); if (S.loc === m.loc && m.not !== C.me) gainXp(m.n); }
     else if (m.t === 'hit') { if (m.to === 0) remoteHit(m, pid); else send(links.get(m.to), { ...m, from: pid }); }
+    else if (m.t === 'shot') { toAll(m, pid); shotFrom(m); }
     else if (m.t === 'loot') { if (m.to === 0) foeLoot(m.type); else send(links.get(m.to), m); }
   }
   C.start = () => {
@@ -154,6 +155,7 @@ const Co = (() => {
     else if (m.t === 'xp') { if (S.loc === m.loc && m.not !== C.me) gainXp(m.n); }
     else if (m.t === 'hit') remoteHit(m, m.from);
     else if (m.t === 'loot') foeLoot(m.type);
+    else if (m.t === 'shot') shotFrom(m);
   }
   const worldOf = () => { const w = {}; for (const k in S) if (!OWN.has(k)) w[k] = S[k]; return clone({ ...w, ...pick(S, [...HOSTS, 'farm', 'players', 'code', 'v']) }); };
   function guestState(m) { S = { ...clone(m.world), ...clone(m.mine), begun: 1 }; base = flatten(); }
@@ -287,8 +289,10 @@ const Co = (() => {
       return f;
     });
   }
-  C.sendHit = (f, dmg, ang) => { const to = C.foeOwner(), m = { t: 'hit', to, id: f.id, dmg, ang }; if (C.host) send(links.get(to), { ...m, from: 0 }); else toHost(m); f.hit = .14; };
-  function remoteHit(m, from) { const f = foes.find(f => f.id === m.id); if (f) hurtFoe(f, m.dmg, m.ang, from); }
+  C.sendShot = s => { const m = { t: 'shot', loc: S.loc, s: { ...s, hit: [], ghost: 1 } }; if (C.host) toAll(m); else toHost(m); };
+  function shotFrom(m) { if (S?.loc === m.loc) shots.push(m.s); }
+  C.sendHit = (f, dmg, ang, eff) => { const to = C.foeOwner(), m = { t: 'hit', to, id: f.id, dmg, ang, eff }; if (C.host) send(links.get(to), { ...m, from: 0 }); else toHost(m); f.hit = .14; };
+  function remoteHit(m, from) { const f = foes.find(f => f.id === m.id); if (f) hurtFoe(f, m.dmg, m.ang, from, m.eff); }
   C.sendLoot = (to, type) => { const m = { t: 'loot', to, type }; if (C.host) send(links.get(to), m); else toHost(m); };
 
   // ---------- ten times a second ----------
