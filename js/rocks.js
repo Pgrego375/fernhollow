@@ -7,6 +7,7 @@ const STONES = {
   cave:  ['#171024', '#33274a', '#4b3b66', '#685685', '#8f7daa', '#bcadd4'],
   cave2: ['#0a1822', '#1f3947', '#315263', '#4a7180', '#6f98a2', '#a9ccca'],
   cave3: ['#1e0a0e', '#431f27', '#602f36', '#834442', '#ac6752', '#dd9a70'],
+  cave4: ['#190a1c', '#3a1a3e', '#542a5a', '#73407a', '#9a5ea0', '#d29ad4'],
   brittle: ['#2a1c18', '#57402f', '#7b5d43', '#a07f5c', '#c4a57c', '#ead2a6']
 };
 
@@ -40,7 +41,7 @@ function stones(theme) {
 const putStone = (g, theme, size, v, x, y) => { const im = stones(theme)[size][v % 5]; g.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height)); };
 
 // A cluster of pointed crystals.
-const CRYSTALS = { violet: ['#2c1a52', '#6a46b0', '#a478e8', '#ead8ff'], teal: ['#0c3a44', '#1f8a8c', '#4fd8c8', '#d9fff4'], amber: ['#5a1a10', '#c04a1c', '#ff9a3c', '#ffe6b0'] };
+const CRYSTALS = { rose: ['#4a0c34', '#a81c6a', '#ee4a9c', '#ffd0e8'], violet: ['#2c1a52', '#6a46b0', '#a478e8', '#ead8ff'], teal: ['#0c3a44', '#1f8a8c', '#4fd8c8', '#d9fff4'], amber: ['#5a1a10', '#c04a1c', '#ff9a3c', '#ffe6b0'] };
 const crystalCache = {};
 function crystals(col) {
   return crystalCache[col] ||= (() => {
@@ -87,4 +88,32 @@ function pileWalls(g, theme, W, H, floorAt, skip = () => false, seed = 0) {
       putStone(g, theme, 'mid', v + 3, X - jx, Y - 7); putStone(g, theme, h > .5 ? 'big' : 'mid', v, X + jx * .7, Y + (h > .5 ? 3 : 2));
     }
   }
+}
+
+// A dungeon doorway: an arch of cut crystal in the floor's own colour, closed by a banded plank door until the key is won.
+function drawDoorway(g, x, col, open) {
+  const p = CRYSTALS[col], cy = 40, inner = 13, outer = 21, bottom = 64, rect = (a, b, w, h, c) => { g.fillStyle = c; g.fillRect(a, b, w, h); };
+  const block = (dx, dy) => {      // which stone of the arch a pixel falls in
+    if (dy >= cy) return Math.abs(dx) >= inner && Math.abs(dx) < outer && dy < bottom ? (dx < 0 ? 100 : 200) + Math.floor((dy - cy) / 8) : -1;
+    const r = Math.hypot(dx, dy - cy); return r >= inner && r < outer ? Math.floor((Math.atan2(cy - dy, dx) / Math.PI) * 7) : -1;
+  };
+  for (let y = cy - outer; y < bottom; y++) for (let dx = -outer; dx < outer; dx++) {
+    const b = block(dx + .5, y + .5);
+    if (b >= 0) {
+      const same = (a, c) => block(dx + .5 + a, y + .5 + c) === b;
+      rect(x + dx, y, 1, 1, !same(1, 0) || !same(0, 1) ? p[0] : !same(-1, 0) || !same(0, -1) ? p[3] : !same(-2, 0) || !same(0, -2) || hash(dx, y, b) > .93 ? p[2] : p[1]);
+      continue;
+    }
+    const inside = y >= cy ? Math.abs(dx + .5) < inner : Math.hypot(dx + .5, y + .5 - cy) < inner; if (!inside) continue;
+    if (open) { rect(x + dx, y, 1, 1, '#07040e'); continue; }
+    const q = (dx + 13) % 5, rim = y >= cy ? Math.abs(dx + .5) > inner - 2 : Math.hypot(dx + .5, y + .5 - cy) > inner - 2;
+    rect(x + dx, y, 1, 1, rim || q === 0 ? '#2a1210' : q === 1 ? '#a85a3a' : hash(dx, y >> 2, 3) > .86 ? '#6a2e22' : '#84402c');
+  }
+  if (open) { for (let i = 0; i < 9; i++) { g.globalAlpha = .5 - i * .055; rect(x - 13, bottom - (i + 1) * 3, 26, 3, p[1]); } g.globalAlpha = 1; for (let i = 0; i < 3; i++) rect(x - 11 + i * 2, 58 + i * 2, 22 - i * 4, 2, ['#1c1530', '#2c2446', '#40365e'][i]); }
+  else {
+    for (const y of [37, 49, 59]) { rect(x - 12, y, 24, 3, '#17121c'); rect(x - 12, y, 24, 1, '#5a5468'); for (let i = -10; i < 12; i += 5) rect(x + i, y + 1, 1, 1, '#9a94a8'); }
+    rect(x - 3, 33, 7, 9, '#17121c'); rect(x - 4, 34, 9, 7, '#17121c'); rect(x - 2, 35, 5, 5, '#05030a');      // the spy hole
+    rect(x + 6, 46, 5, 9, '#17121c'); rect(x + 7, 47, 3, 3, '#8c8698'); rect(x + 8, 52, 1, 2, '#e8c860');      // the lock
+  }
+  rect(x - outer - 1, bottom, outer * 2 + 2, 4, p[0]); rect(x - outer, bottom, outer * 2, 1, p[3]); rect(x - outer, bottom + 1, outer * 2, 2, p[1]);
 }

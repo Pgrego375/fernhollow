@@ -73,11 +73,11 @@ const SIGNS = [
     { t: 'Well and box', k: 'Click the well to refill your can. Put things in the box to sell them overnight.', m: 'Tap the well to refill your can. Put things in the box to sell them overnight.' },
     { t: 'Animals', k: 'Click an animal to take what it has made, then click again to pet it.', m: 'Tap an animal to take what it has made, then tap again to pet it.' }] },
   { x: 30, y: 24, t: 'Fishing', k: 'Hold the rod and click the water. Press when the float dips, then hold to raise the bar.', m: 'Hold the rod and tap the water. Tap when the float dips, then hold to raise the bar.' },
-  { x: 38, y: 3, t: 'The cave', k: 'Gorm waits inside. He sells weapons and trades dungeon keys for good cooking. Space or left click swings a weapon.', m: 'Gorm waits inside. He sells weapons and trades dungeon keys for good cooking. Tap or press the big button to swing a weapon.' },
+  { x: 38, y: 3, t: 'The cave', k: 'Gorm waits inside and sells weapons. Each boss holds the key to the next door. Space or left click swings a weapon.', m: 'Gorm waits inside and sells weapons. Each boss holds the key to the next door. Tap or press the big button to swing a weapon.' },
   { x: 59, y: 8, t: 'Quarry', k: 'Up the stairs. The gate is locked, and something in the cave holds the key. Hold the pickaxe and click a rock to mine.', m: 'Up the stairs. The gate is locked, and something in the cave holds the key. Hold the pickaxe and tap a rock to mine.' },
   { x: 54, y: 17, t: 'Village square', k: 'Click someone to talk or give a gift. Knock on a door to visit. J opens your journal.', m: 'Tap someone to talk or give a gift. Knock on a door to visit. The journal is in the menu.' }
 ];
-const CAVE_SIGN = { x: 18, y: 27, t: 'Spiders ahead', k: 'Press Space or left click to swing your sword. Wait a moment between swings, and step aside when a spider crouches.', m: 'Tap or press the big button to swing your sword. Wait a moment between swings, and step aside when a spider crouches.' };
+const CAVE_SIGN = { x: 26, y: 37, t: 'Spiders ahead', k: 'Press Space or left click to swing your sword. Wait a moment between swings, and step aside when a spider crouches.', m: 'Tap or press the big button to swing your sword. Wait a moment between swings, and step aside when a spider crouches.' };
 const isSignTile = (x, y) => SIGNS.some(s => s.x === x && s.y === y);
 const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
 (function layProps() {
@@ -95,7 +95,7 @@ const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
   for (const [x, y] of [[8, 8], [14, 8], [68, 13], [51, 25], [58, 25], [63, 25], [69, 25], [22, 8], [27, 8], [30, 8], [36, 8], [52, 30], [68, 31], [57, 33], [62, 33], [53, 38], [66, 41]]) add('bush', x, y);
 })();
 
-const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, cave: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) }, cave2: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) }, cave3: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) } };
+const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, cave: { w: 56, h: 42, solid: new Uint8Array(56 * 42).fill(1) }, cave2: { w: 56, h: 42, solid: new Uint8Array(56 * 42).fill(1) }, cave3: { w: 56, h: 42, solid: new Uint8Array(56 * 42).fill(1) }, cave4: { w: 56, h: 42, solid: new Uint8Array(56 * 42).fill(1) } };
 function laySolids() {
   const L = LOCS.out, put = (x, y) => { L.solid[y * W + x] = 1; }; L.solid.fill(0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || inWall(x, y)) put(x, y);

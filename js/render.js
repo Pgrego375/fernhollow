@@ -39,7 +39,7 @@ const clouds = (() => { const c = makeCanvas(256, 256), g = c.getContext('2d'); 
 
 const TINT = [[360, '#ffdcc4'], [440, '#fff4e6'], [560, '#ffffff'], [990, '#ffffff'], [1110, '#ffcf9a'], [1185, '#d58fa0'], [1250, '#7a6bb4'], [1330, '#4b4a94'], [1560, '#3f4088']];
 function ambientLight() {
-  if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : '#77484a';
+  if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : S.loc === 'cave3' ? '#77484a' : '#6a3c68';
   if (S.loc === 'hall') return '#8a80b4';
   if (S.loc === 'house') return mix('#ffffff', '#a391bd', clamp((S.time - 1080) / 150, 0, 1));
   let c = TINT[TINT.length - 1][1]; for (let i = 1; i < TINT.length; i++) if (S.time < TINT[i][0]) { const [a, x] = TINT[i - 1], [b, y] = TINT[i]; c = mix(x, y, clamp((S.time - a) / (b - a), 0, 1)); break; }
@@ -130,19 +130,22 @@ function render() {
     add(PEN_BOARD_Y * 16 + 13, () => g.drawImage(ART.board, (d + 1) * 16 - (ART.board.width >> 1), PEN_BOARD_Y * 16 + 15 - ART.board.height));
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
   } else if (hall) {
-    for (const k in S.hall) { const o = S.hall[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16, jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60;
-      const im = o.t === 'forage' ? icon(o.id) : crystals('violet'); add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); lights.push([X + 8, Y + 8, 26, '#5fd0c0']); }
     const keeper = ART.gorm ||= personSprites(GORM_LOOK), kx = HALL.keeper[0] * 16 + 8, ky = HALL.keeper[1] * 16 + 14;
     add(ky, () => g.drawImage(keeper[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 29, text: 'Gorm' }); lights.push([kx, ky - 8, 80, '#ffc87a']);
-    for (const [id, d] of Object.entries(DUNGEONS)) { labels.push({ x: d.door * 16 + 8, y: 70, text: canEnter(id) ? d.n : 'Locked' }); lights.push([d.door * 16 + 8, 52, canEnter(id) ? 44 : 20, '#d9b6ff']); }
+    for (const [id, d] of Object.entries(DUNGEONS)) { lights.push([d.door * 16 + 8, 34, 46, CRYSTALS[DOOR_COL[id]][2]]); }
     for (const [x, y] of HALL.flame) { add(y * 16 + 8, () => drawFlame(g, x * 16 + 5, y * 16 + 9, x + y * 3)); add(y * 16 + 16, () => drawFlame(g, x * 16 + 11, y * 16 + 17, y * 5)); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
     BRAZIERS.forEach(([x, y], i) => { add(y + 2, () => drawFlame(g, x, y - 2, i * 3, .66)); lights.push([x, y - 12, 52, '#ff9a3c']); });
     lights.push([P.x, P.y - 8, 90, '#ffd9a0']);
   } else if (cave) {
+    for (const c of caveChests) add(c.y * 16 + 14, () => g.drawImage(chestArt[S.delve.chests[S.loc + '-' + c.gate] ? 1 : 0], c.x * 16 - 2, c.y * 16 - 3));
+    for (const c of caveChests) if (!S.delve.chests[S.loc + '-' + c.gate]) lights.push([c.x * 16 + 8, c.y * 16 + 6, 40, '#ffd86a']);
+    for (const gt of caveGates) if (gt.gate === 'phase') for (const [x, y] of gt.tiles) { add(y * 16 + 8, () => drawFlame(g, x * 16 + 6, y * 16 + 9, x + y * 3)); add(y * 16 + 16, () => drawFlame(g, x * 16 + 10, y * 16 + 17, y * 5)); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
+    if (sealed) { for (const [x, y] of BOSS_GATE) add(y * 16 + 15, () => { const X = x * 16, Y = y * 16; g.fillStyle = INK; g.fillRect(X, Y - 12, 16, 4); for (let i = 1; i < 16; i += 5) { g.fillStyle = INK; g.fillRect(X + i - 1, Y - 10, 5, 26); g.fillStyle = '#9da1ae'; g.fillRect(X + i, Y - 9, 3, 24); g.fillStyle = '#c9ccd2'; g.fillRect(X + i, Y - 9, 1, 24); } g.fillStyle = '#74788a'; g.fillRect(X, Y - 3, 16, 3); });
+      labels.push({ x: 28 * 16 + 8, y: 15 * 16 - 12, text: `${enemiesLeft()} left` }); lights.push([28 * 16 + 8, 15 * 16 + 4, 44, '#ff7a5a']); }
     caveFires.forEach(([x, y], i) => { add(y, () => drawFlame(g, x, y, i * 3)); lights.push([x, y - 10, 48, '#ff8a3a']); });
     if (S.loc === 'cave') add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
     lights.push([CAVE_SIGN.x * 16 + 8, CAVE_SIGN.y * 16 + 4, 34, '#ffd9a0']);
-    for (const k in dun().obj) { const o = dun().obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, crystal: crystals({ cave: 'violet', cave2: 'teal', cave3: 'amber' }[S.loc]), rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
+    for (const k in dun().obj) { const o = dun().obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, crystal: crystals(DOOR_COL[S.loc]), rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
     for (const f of foes) { add(f.y + 5, () => drawFoe(g, f)); if (Math.hypot(f.x - P.x, f.y - P.y) < 150) lights.push([f.x, f.y, FOES[f.type].boss ? 46 : 20, '#a0405a']); }
     for (const l of caveGlow) if (l[0] > cx - 80 && l[0] < cx + vw + 80 && l[1] > cy - 80 && l[1] < cy + vh + 80) lights.push(l);
     lights.push([P.x, P.y - 8, 92, '#ffd9a0']);

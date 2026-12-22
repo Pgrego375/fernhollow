@@ -1,25 +1,29 @@
 // The dungeons: the entrance hall and its shopkeeper, levels, abilities, food buffs, armor and weapon upgrades.
 
-// ---------- the three levels ----------
+// ---------- the levels ----------
+// Beating a boss teaches an ability and drops the key to the next door.
 const DUNGEONS = {
-  cave:  { n: 'Web Hollow',   boss: 'brood', meal: 'salad', door: 6,  reward: 'Dash', floor: ['#57496b', '#66567b', '#75648a', '#8a789c'], face: ['#332647', '#443459', '#57456c', '#6d5a82'], top: ['#1c1430', '#241a3a', '#2e2247'], near: ['spider'], far: ['spider', 'dusk'], ores: [['copper', .3, 4], ['iron', .26, 6], ['coal', .22, 3], ['gem', .06, 5]] },
-  cave2: { n: 'Flooded Mine', boss: 'king',  meal: 'stew',  door: 11, reward: 'Ground slam', floor: ['#3f5a66', '#4b6a75', '#587a83', '#6b9096'], face: ['#223945', '#2e4a56', '#3d5f68', '#52787e'], top: ['#10222e', '#16303c', '#1d3a47'], near: ['bat'], far: ['bat', 'slime'], ores: [['iron', .34, 6], ['crystal', .2, 6], ['coal', .2, 3], ['gem', .1, 5]] },
-  cave3: { n: 'Ember Depths', boss: 'golem', meal: 'curry', door: 16, reward: 'Phase dash', floor: ['#6b4540', '#7b4f46', '#8c5b4e', '#a06c57'], face: ['#3f2228', '#532d30', '#6b3b39', '#834c43'], top: ['#241018', '#331620', '#421e27'], near: ['beetle'], far: ['beetle', 'wisp'], ores: [['crystal', .34, 6], ['iron', .24, 6], ['gem', .18, 5], ['coal', .12, 3]] }
+  cave:  { n: 'Web Hollow',   boss: 'brood', door: 4,  reward: 'Dash', guard: 'matron', floor: ['#57496b', '#66567b', '#75648a', '#8a789c'], face: ['#332647', '#443459', '#57456c', '#6d5a82'], near: ['spider', 'spider', 'spitter'], far: ['dusk', 'spitter', 'popper', 'dusk'], ores: [['copper', .3, 4], ['iron', .26, 6], ['coal', .22, 3], ['gem', .06, 5]] },
+  cave2: { n: 'Flooded Mine', boss: 'king',  door: 9,  reward: 'Ground slam', guard: 'ooze', floor: ['#3f5a66', '#4b6a75', '#587a83', '#6b9096'], face: ['#223945', '#2e4a56', '#3d5f68', '#52787e'], near: ['bat', 'slime', 'squirt'], far: ['bat', 'slime', 'squirt', 'puffer'], ores: [['iron', .34, 6], ['crystal', .2, 6], ['coal', .2, 3], ['gem', .1, 5]] },
+  cave3: { n: 'Ember Depths', boss: 'golem', door: 14, reward: 'Phase dash', guard: 'tyrant', floor: ['#6b4540', '#7b4f46', '#8c5b4e', '#a06c57'], face: ['#3f2228', '#532d30', '#6b3b39', '#834c43'], near: ['beetle', 'wisp', 'cinder'], far: ['beetle', 'wisp', 'cinder', 'totem'], ores: [['crystal', .34, 6], ['iron', .24, 6], ['gem', .18, 5], ['coal', .12, 3]] },
+  cave4: { n: 'Warden’s Lair', boss: 'warden', door: 19, lair: 1, floor: ['#4c3050', '#5b3a60', '#6b4670', '#845a86'], face: ['#2a1630', '#3b2142', '#502e58', '#6a4072'], near: [], far: [], ores: [] }
 };
-const isDungeon = loc => loc === 'cave' || loc === 'cave2' || loc === 'cave3';
+const DOOR_COL = { cave: 'violet', cave2: 'teal', cave3: 'amber', cave4: 'rose' };
+const isDungeon = loc => loc === 'cave' || loc === 'cave2' || loc === 'cave3' || loc === 'cave4';
 const dun = () => S[S.loc];
-const prevOf = { cave2: 'cave', cave3: 'cave2' };
-const canEnter = id => !!S.delve.keys[id] && (!prevOf[id] || !!S.delve.beaten[prevOf[id]]);
+const prevOf = { cave2: 'cave', cave3: 'cave2', cave4: 'cave3' };
+const canEnter = id => !prevOf[id] || !!S.delve.beaten[prevOf[id]];
 const newFloor = () => ({ day: 0, dead: [], obj: {}, brood: 0 });      // brood: the day the boss was last beaten
+const newDelve = () => ({ keys: {}, beaten: {}, cracked: 0, broken: {}, chests: {} });
 
 // ---------- the person playing: experience, gym, armor, upgrades, meals ----------
 const newHero = () => ({ xp: 0, str: 0, agi: 0, vit: 0, armor: null, armors: [], forge: {}, buff: null, gymDay: 0 });
 const MAX_LEVEL = 15, XP_AT = l => 30 * (l - 1) * (l + 2);             // total experience needed to reach level l
 const heroLevel = (xp = S.hero.xp) => { let l = 1; while (l < MAX_LEVEL && xp >= XP_AT(l + 1)) l++; return l; };
 const ARMORS = {
-  vest:  { n: 'Padded vest', cost: 500, need: [['wool', 3], ['cubar', 4]], cut: .15, speed: 0, d: 'Take 15% less damage.' },
-  silkw: { n: 'Silkweave', cost: 1500, need: [['silk', 12], ['febar', 4]], cut: .22, speed: .1, d: 'Take 22% less damage and walk 10% faster.' },
-  plate: { n: 'Golem plate', cost: 3000, need: [['golemcore', 1], ['febar', 8], ['crystal', 6]], cut: .4, speed: 0, d: 'Take 40% less damage.' }
+  vest:  { n: 'Padded vest', cost: 500, need: [['silk', 4], ['copper', 12]], cut: .15, speed: 0, d: 'Take 15% less damage.' },
+  silkw: { n: 'Silkweave', cost: 1500, need: [['silk', 12], ['iron', 12]], cut: .22, speed: .1, d: 'Take 22% less damage and walk 10% faster.' },
+  plate: { n: 'Golem plate', cost: 3000, need: [['golemcore', 1], ['iron', 20], ['crystal', 6]], cut: .4, speed: 0, d: 'Take 40% less damage.' }
 };
 const BUFFS = { dmg: { n: 'Strength', d: '+20% damage' }, speed: { n: 'Swiftness', d: '+20% walking speed' }, haste: { n: 'Fury', d: '+20% attack speed' } };
 const MEAL_BUFF = { grilled: 'dmg', pie: 'dmg', curry: 'dmg', salad: 'speed', tart: 'speed', omelette: 'haste', chowder: 'haste', stew: 'haste' };
@@ -30,7 +34,7 @@ const speedMul = () => (1 + S.hero.agi * .02 + armorNow().speed) * (buffNow('spe
 const hasteMul = () => buffNow('haste') ? 1.2 : 1;
 const damageMul = w => (1 + (heroLevel() - 1) * .02 + S.hero.str * .02) * (1 + .15 * (S.hero.forge[w] || 0)) * (buffNow('dmg') ? 1.2 : 1);
 const guarded = n => Math.max(1, Math.round(n * (1 - armorNow().cut)));
-function ensureDelve(s) { s.hero = Object.assign(newHero(), s.hero); }
+function ensureDelve(s) { s.hero = Object.assign(newHero(), s.hero); if (s.delve) s.delve = Object.assign(newDelve(), s.delve); }
 function gainXp(n) {
   const before = heroLevel(); S.hero.xp = Math.min(XP_AT(MAX_LEVEL), S.hero.xp + n); const after = heroLevel();
   if (after > before) { S.hp = maxHp(); Sound.play('goal'); UI.toast(`Level ${after}!${after >= 4 && before < 4 ? ' Your dash now strikes anything you pass through.' : after >= 7 && before < 7 ? ' You learned Ember bolt (R).' : after >= 10 && before < 10 ? ' Your ground slam reaches further.' : ' A little more health and strength.'}`, 1); }
@@ -38,11 +42,18 @@ function gainXp(n) {
 const knows = a => ({ dash: !!S.delve.beaten.cave, slam: !!S.delve.beaten.cave2, phase: !!S.delve.beaten.cave3, strike: heroLevel() >= 4, bolt: heroLevel() >= 7 })[a];
 
 // ---------- abilities ----------
-const abilityNews = id => UI.toast(`New ability: ${DUNGEONS[id].reward}. ${{ cave: 'Press Shift to dash. A crevice in the entrance hall is waiting.', cave2: 'Press Q to slam the ground. It can break a cracked wall.', cave3: 'Your dash now passes through flames and blows.' }[id]}`, 1);
+const abilityNews = id => UI.toast({ cave: 'The brood mother dropped the key to the Flooded Mine, and you learned to dash (Shift). Dash across the crevice to reach it.', cave2: 'The Slime King dropped the key to Ember Depths, and you learned the ground slam (Q). It breaks cracked walls.', cave3: 'The golem dropped the last key. Your dash now passes through flames and blows. Something waits behind the fire.', cave4: 'You have beaten the Warden. There is nothing left in the dark that can stop you.' }[id], 1);
+// after a wall comes down or a chest is opened
+function refreshGates() {
+  if (S.loc === 'hall') { laySolidsHall(); paintHall(); return; }
+  if (!isDungeon(S.loc)) return;
+  for (const g of caveGates) for (const [x, y] of g.tiles) LOCS[S.loc].solid[y * CAVE_W + x] = gateShut(g) ? 1 : 0;
+  paintCave(caveOpen, DUNGEONS[S.loc]);
+}
 const DASH = { t: 0, cool: 0, dx: 0, dy: 0, safe: null, hit: null }, CD = { slam: 0, bolt: 0 };
 let shots = [];
 // Crevices can be dashed over. Flames need the phase dash.
-const GAPS = () => S.loc !== 'hall' ? [] : [...HALL.crevice, ...(knows('phase') ? HALL.flame : [])];
+const GAPS = () => S.loc === 'hall' ? [...HALL.crevice, ...(knows('phase') ? HALL.flame : [])] : isDungeon(S.loc) ? caveGates.filter(g => g.gate === 'dash' || (g.gate === 'phase' && knows('phase'))).flatMap(g => g.tiles) : [];
 const isGap = (x, y) => GAPS().some(([a, b]) => a === x && b === y);
 function dash() {
   if (!knows('dash') || DASH.cool > 0 || paused || FISHING || P.tool) return;
@@ -66,7 +77,10 @@ function slam() {
   CD.slam = 6; const r = heroLevel() >= 10 ? 62 : 46, w = held(); shake = .3; Sound.play('mine'); Sound.play('slash');
   for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; fx.push({ x: P.x + Math.cos(a) * 8, y: P.y - 4 + Math.sin(a) * 6, vx: Math.cos(a) * r * 3, vy: Math.sin(a) * r * 2.2, g: 0, life: .28, t: 0, c: '#ffe6a0', s: 3 }); }
   for (const f of [...foes]) { const d = Math.hypot(f.x - P.x, f.y - P.y + 6); if (d < r + FOES[f.type].r) hurtFoe(f, Math.round(item(w).dmg * 1.5 * damageMul(w)), Math.atan2(f.y - P.y, f.x - P.x)); }
-  if (S.loc === 'hall' && !S.delve.cracked && HALL.cracked.some(([x, y]) => Math.hypot(x * 16 + 8 - P.x, y * 16 + 8 - P.y) < r)) { S.delve.cracked = 1; laySolidsHall(); paintHall(); puff(HALL.cracked[1][0] * 16 + 8, HALL.cracked[1][1] * 16 + 8, ROCK, 40, 70); Sound.play('fall'); UI.toast('The cracked wall comes down.', 1); }
+  const close = ([x, y]) => Math.hypot(x * 16 + 8 - P.x, y * 16 + 8 - P.y) < r;
+  const wall = isDungeon(S.loc) && caveGates.find(g => g.gate === 'slam' && gateShut(g) && g.tiles.some(close));
+  if (wall) { S.delve.broken[S.loc] = 1; refreshGates(); puff(wall.tiles[0][0] * 16 + 8, wall.tiles[0][1] * 16 + 16, ROCK, 40, 70); Sound.play('fall'); UI.toast('The cracked wall comes down.', 1); }
+  if (S.loc === 'hall' && !S.delve.cracked && HALL.cracked.some(close)) { S.delve.cracked = 1; laySolidsHall(); paintHall(); puff(HALL.cracked[1][0] * 16 + 8, HALL.cracked[1][1] * 16 + 8, ROCK, 40, 70); Sound.play('fall'); UI.toast('The cracked wall comes down.', 1); }
 }
 function bolt() {
   if (!knows('bolt') || CD.bolt > 0 || paused || !isDungeon(S.loc) || !needSword()) return;
@@ -85,23 +99,18 @@ function updateShots(dt) {
 }
 
 // ---------- the entrance hall ----------
-const HALL_W = 22, HALL_H = 16;
-const col = (x, y0, y1) => Array.from({ length: y1 - y0 + 1 }, (_, i) => [x, y0 + i]);
-const HALL = { keeper: [3, 6], counter: [[2, 7], [3, 7], [4, 7]], exit: 10,
-  crevice: col(16, 5, 8), cracked: col(5, 10, 13), flame: col(16, 11, 13),
-  ledge: { x0: 17, x1: 20, y0: 5, y1: 8 }, vault: { x0: 1, x1: 4, y0: 10, y1: 13 }, shrine: { x0: 17, x1: 20, y0: 11, y1: 13 } };
+const HALL_W = 22, HALL_H = 14;
+const row = (y, x0) => [0, 1, 2].map(i => [x0 + i, y]);
+const HALL = { keeper: [2, 8], counter: [[1, 9], [2, 9], [3, 9]], exit: 10, crevice: row(6, 8), cracked: row(6, 13), flame: row(6, 18), posts: [7, 11, 12, 16, 17] };
 LOCS.hall = { w: HALL_W, h: HALL_H, solid: new Uint8Array(HALL_W * HALL_H) };
 function laySolidsHall() {
   const L = LOCS.hall, put = (x, y) => { L.solid[y * HALL_W + x] = 1; }; L.solid.fill(0);
   for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) if (y < 4 || x < 1 || x > HALL_W - 2 || (y === HALL_H - 1 && x !== HALL.exit && x !== HALL.exit + 1)) put(x, y);
-  for (let x = 1; x <= 4; x++) put(x, 9);                      // the walls of the three side chambers
-  for (let x = 16; x <= 20; x++) { put(x, 4); put(x, 9); put(x, 10); put(x, 14); }
-  for (let x = 1; x <= 5; x++) put(x, 14);
-  put(5, 9); put(16, 14);
+  for (const x of HALL.posts) for (let y = 4; y <= 6; y++) put(x, y);      // rock between the doorways
   for (const [x, y] of [...HALL.counter, HALL.keeper, ...HALL.crevice, ...HALL.flame, ...(S?.delve?.cracked ? [] : HALL.cracked)]) put(x, y);
 }
 let hallImg = null;
-const BRAZIERS = [[8, 4], [9, 4], [13, 4], [14, 4]].filter((_, i) => i % 3 === 0).concat([[1, 4], [20, 3]]).map(([x, y]) => [x * 16 + 8, y * 16 + 14]);
+const BRAZIERS = [[1, 4], [6, 4], [2, 12], [19, 12]].map(([x, y]) => [x * 16 + 8, y * 16 + 14]);
 function paintHall() {
   const pw = HALL_W * 16, ph = HALL_H * 16, c = makeCanvas(pw, ph), g = c.getContext('2d'), r = rng(808), pal = STONES.hall;
   const rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
@@ -116,91 +125,68 @@ function paintHall() {
   for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) { if (!floorAt(x, y)) rect(x * 16, y * 16, 16, 16, pal[0]); else if (inMap(x, y - 1) && !floorAt(x, y - 1)) for (let i = 0; i < 9; i++) rect(x * 16, y * 16 + i, 16, 1, `rgba(10,4,18,${.45 - i * .045})`); }
 
   // the crevice: a ragged split with rock strata dropping into the dark
-  const top = HALL.crevice[0][1] * 16 - 6, bottom = (HALL.crevice.at(-1)[1] + 1) * 16 + 6, mid = HALL.crevice[0][0] * 16 + 8;
-  const jag = (y, side) => Math.round((noise(y / 7, side * 9, 2) - .5) * 9 + (noise(y / 2.5, side * 5, 8) - .5) * 3);
-  for (let y = top; y < bottom; y++) {
-    const x0 = mid - 10 + jag(y, 1), x1 = mid + 10 + jag(y, 2), w = x1 - x0;
-    rect(x0 - 2, y, 2, 1, F[3]); rect(x1, y, 3, 1, pal[1]); rect(x0, y, w, 1, '#05030a');
-    rect(x0, y, 2, 1, pal[1]); rect(x0 + 2, y, 2, 1, '#14101f');
-    const ledge = (y + jag(y, 3)) % 9;                                      // the far wall catches the light
-    rect(x1 - 3, y, 3, 1, pal[ledge < 2 ? 4 : 3]); rect(x1 - 6, y, 3, 1, pal[ledge < 2 ? 3 : 2]); rect(x1 - 8, y, 2, 1, pal[1]); if (ledge === 2) rect(x1 - 6, y, 6, 1, pal[0]);
-    rect(x0 - 1, y, 1, 1, pal[0]); rect(x1, y, 1, 1, pal[5]);
+  const left = HALL.crevice[0][0] * 16 - 3, right = left + 54, mid = HALL.crevice[0][1] * 16 + 8;
+  const jag = (x, side) => Math.round((noise(x / 7, side * 9, 2) - .5) * 7 + (noise(x / 2.5, side * 5, 8) - .5) * 3);
+  for (let x = left; x < right; x++) {
+    const y0 = mid - 8 + jag(x, 1), y1 = mid + 8 + jag(x, 2), rib = (x + jag(x, 3)) % 9;
+    rect(x, y0 - 2, 1, 2, F[3]); rect(x, y0, 1, y1 - y0, '#05030a');
+    rect(x, y0, 1, 3, pal[rib < 2 ? 4 : 3]); rect(x, y0 + 3, 1, 3, pal[rib < 2 ? 3 : 2]); rect(x, y0 + 6, 1, 2, pal[1]); if (rib === 2) rect(x, y0, 1, 6, pal[0]);
+    rect(x, y1 - 2, 1, 2, pal[1]); rect(x, y1, 1, 1, pal[5]); rect(x, y1 + 1, 1, 2, pal[1]);
   }
-  for (let i = 0; i < 9; i++) putStone(g, 'hall', 'bit', i, mid + (i % 2 ? 14 : -14) + jag(i * 7, 4), top + 14 + i * 7);
 
   // scorched ground under the flames
-  for (const [x, y] of HALL.flame) { rect(x * 16 - 2, y * 16, 20, 16, '#2a1418'); for (let i = 0; i < 9; i++) rect(x * 16 + hash(i, x, y) * 14 | 0, y * 16 + hash(y, i) * 15 | 0, 3, 1, i % 3 ? '#e8601c' : '#ffb838'); }
+  for (const [x, y] of HALL.flame) { rect(x * 16, y * 16 - 2, 16, 20, '#2a1418'); for (let i = 0; i < 9; i++) rect(x * 16 + hash(i, x, y) * 14 | 0, y * 16 + hash(y, i, x) * 15 | 0, 3, 1, i % 3 ? '#e8601c' : '#ffb838'); }
 
   pileWalls(g, 'hall', HALL_W, HALL_H, (x, y) => !inMap(x, y) ? false : floorAt(x, y), () => false, 21);
 
-  for (const [id, d] of Object.entries(DUNGEONS)) {          // a stone arch for each level
-    const x = d.door * 16 + 8, n = +(id.slice(4) || 1);
-    rect(x - 17, 27, 34, 37, '#d6d9e2'); rect(x - 13, 21, 26, 6, '#d6d9e2'); rect(x - 15, 24, 30, 3, '#d6d9e2'); rect(x - 15, 28, 30, 36, '#07040e'); rect(x - 11, 23, 22, 5, '#07040e'); rect(x - 13, 25, 26, 3, '#07040e');
-    const glow = ['150,100,230', '50,200,200', '255,120,40'][n - 1]; for (let i = 0; i < 9; i++) rect(x - 13, 64 - (i + 1) * 3, 26, 3, `rgba(${glow},${.5 - i * .055})`);
-    for (let i = 0; i < 3; i++) rect(x - 11 + i * 2, 58 + i * 2, 22 - i * 4, 2, ['#1c1530', '#2c2446', '#40365e'][i]);
-    for (const [dx, dy, size, v] of [[-19, 36, 'mid', 1], [19, 36, 'mid', 4], [-20, 50, 'mid', 2], [20, 50, 'mid', 0], [-19, 66, 'big', 3], [19, 66, 'big', 1], [-12, 27, 'mid', 3], [12, 27, 'mid', 2], [0, 23, 'mid', 0]]) putStone(g, 'rock', size, v, x + dx * 1.08, dy);
-    for (let i = 0; i < n; i++) g.drawImage(crystals(['violet', 'teal', 'amber'][n - 1]), x - 10 + (i - (n - 1) / 2) * 11, -1);
+  for (const [id, d] of Object.entries(DUNGEONS)) {          // a doorway for each level, each in its own crystal
+    const x = d.door * 16 + 8, col = DOOR_COL[id];
+    drawDoorway(g, x, col, canEnter(id)); g.drawImage(crystals(col), x - 10, -1);
   }
 
   for (const [x, y] of HALL.cracked) {                        // brittle rock, split through
     const X = x * 16 + 8, Y = y * 16 + 16;
-    if (S?.delve?.cracked) { for (let i = 0; i < 5; i++) putStone(g, 'brittle', i ? 'bit' : 'small', i + y, X - 9 + hash(i, y) * 18, Y - 12 + hash(y, i) * 14); continue; }
+    if (S?.delve?.cracked) { for (let i = 0; i < 4; i++) putStone(g, 'brittle', 'bit', i + x, X - 9 + hash(i, x) * 18, Y - 10 + hash(x, i) * 12); continue; }
     putStone(g, 'brittle', 'big', y, X, Y + 3);
   }
-  if (!S?.delve?.cracked) {
-    for (const [x, y] of HALL.cracked) {
-      const X = x * 16 + 8, Y = y * 16;
-      const crack = (a, b, dx, dy, len, k) => { for (let i = 0; i < len; i++) { rect(a, b, 2, 2, '#140a08'); rect(a + 2, b, 1, 1, STONES.brittle[5]); a += dx + Math.round(hash(i, k) * 2 - 1); b += dy + Math.round(hash(k, i) * 2 - 1) * (dx ? 1 : 0); } };
-      crack(X - 1, Y - 3, 0, 1, 17, y); crack(X, Y + 5, 1, 0, 8, y + 3); crack(X - 1, Y + 9, -1, 0, 7, y + 7);
-    }
-    for (let i = 0; i < 6; i++) putStone(g, 'brittle', 'bit', i, HALL.cracked[0][0] * 16 + (i % 2 ? 19 : -3), HALL.cracked[0][1] * 16 + 10 + i * 10);
+  if (!S?.delve?.cracked) for (const [x, y] of HALL.cracked) {
+    const X = x * 16 + 8, Y = y * 16;
+    const crack = (a, b, dx, dy, len, k) => { for (let i = 0; i < len; i++) { rect(a, b, 2, 2, '#140a08'); rect(a + 2, b, 1, 1, STONES.brittle[5]); a += dx + Math.round(hash(i, k) * 2 - 1) * (dy ? 1 : 0); b += dy + Math.round(hash(k, i) * 2 - 1) * (dx ? 1 : 0); } };
+    crack(X - 1, Y - 3, 0, 1, 16, x); crack(X, Y + 5, 1, 0, 8, x + 3); crack(X - 1, Y + 9, -1, 0, 7, x + 7);
   }
 
   for (const [x, y] of BRAZIERS) { putStone(g, 'hall', 'small', 2, x, y + 4); rect(x - 7, y - 4, 14, 4, pal[0]); rect(x - 6, y - 4, 12, 2, pal[3]); }
-  const x0 = HALL.counter[0][0] * 16, y0 = HALL.counter[0][1] * 16;      // the shop counter and rugs
-  rect(x0 - 7, 5 * 16 - 1, 62, 34, pal[0]); rect(x0 - 6, 5 * 16, 60, 32, '#8a4448'); rect(x0 - 3, 5 * 16 + 3, 54, 26, '#b25052'); rect(x0 - 1, 5 * 16 + 5, 50, 22, '#a04448');
+  const x0 = HALL.counter[0][0] * 16, y0 = HALL.counter[0][1] * 16, rug = HALL.keeper[1] * 16 - 16;      // the shop counter and rug
+  rect(x0 - 1, rug - 1, 52, 34, pal[0]); rect(x0, rug, 50, 32, '#8a4448'); rect(x0 + 3, rug + 3, 44, 26, '#b25052'); rect(x0 + 5, rug + 5, 40, 22, '#a04448');
   rect(x0 - 1, y0 - 3, 50, 20, '#20142a'); rect(x0 + 1, y0 - 1, 46, 7, '#d8a468'); rect(x0 + 1, y0 + 6, 46, 9, '#8a5a3c'); for (let i = 1; i < 4; i++) rect(x0 + i * 12, y0 + 6, 1, 9, '#5c3a28');
   for (const [a, col] of [[6, '#e8554d'], [20, '#8fd6e6'], [34, '#ffd86a']]) { rect(x0 + a, y0 - 7, 6, 7, '#2a1f3d'); rect(x0 + a + 1, y0 - 6, 4, 5, col); rect(x0 + a + 1, y0 - 6, 1, 3, '#fff6e0'); }
   for (let i = 0; i < 5; i++) rect(HALL.exit * 16 + 2 - i, (HALL_H - 1) * 16 + i * 3, 28 + i * 2, 3, ['#8a789c', '#a899b8', '#c5b8d0', '#e0d6e6', '#fff6e0'][i]);
   hallImg = c; return c;
 }
-const HALL_STOCK = [['crevice', 'ledge', [['glowcap', 4], ['seed_glowcap', 2]], null, 'cave'], ['cracked', 'vault', [['seed_pepper', 2]], ['crystal', 4], 'cave2'], ['flame', 'shrine', [['seed_starfruit', 2]], ['crystal', 2], 'cave3']];
-function fillHall(hall) {       // the chambers grow back every night
-  for (const [, area, finds, ore] of HALL_STOCK) {
-    const a = HALL[area], free = () => { for (let i = 0; i < 40; i++) { const x = a.x0 + 1 + Math.random() * (a.x1 - a.x0) | 0, y = a.y0 + Math.random() * (a.y1 - a.y0 + 1) | 0; if (!hall[x + ',' + y]) return x + ',' + y; } };
-    const have = f => Object.entries(hall).filter(([k, o]) => f(o) && +k.split(',')[0] >= a.x0 && +k.split(',')[0] <= a.x1 && +k.split(',')[1] >= a.y0 && +k.split(',')[1] <= a.y1).length;
-    for (const [id, n] of finds) for (let i = have(o => o.id === id); i < n; i++) { const k = free(); if (k) hall[k] = { t: 'forage', id }; }
-    if (ore) for (let i = have(o => o.t === ore[0]); i < ore[1]; i++) { const k = free(); if (k) hall[k] = { t: ore[0], hp: 6 }; }
-  }
-}
-function hallIntent(x, y, key, h) {
-  if (y >= HALL_H - 1 && (x === HALL.exit || x === HALL.exit + 1)) return { label: 'Leave', far: 1, run: () => travel('quarry') };
-  if (x >= 2 && x <= 4 && y >= 5 && y <= 7) return { label: 'Talk', far: 1, run: () => { Sound.play('ui'); gormPanel(); } };
-  for (const [id, d] of Object.entries(DUNGEONS)) if (y <= 3 && y >= 1 && (x === d.door || x === d.door - 1 || x === d.door + 1)) return { label: canEnter(id) ? 'Enter' : 'Locked', far: 1, run: () => openDoor(id) };
+function hallIntent(x, y) {
+  if (y >= HALL_H - 1 && (x === HALL.exit || x === HALL.exit + 1)) return { label: 'Leave', far: 1, auto: 1, run: () => travel('quarry') };
+  if (x >= 1 && x <= 3 && y >= 7 && y <= 10) return { label: 'Talk', far: 1, run: () => { Sound.play('ui'); gormPanel(); } };
+  for (const [id, d] of Object.entries(DUNGEONS)) if (y <= 3 && y >= 1 && Math.abs(x - d.door) <= 1) return { label: canEnter(id) ? 'Enter' : 'Locked', far: 1, auto: 1, run: () => openDoor(id) };
   if (!S.delve.cracked && HALL.cracked.some(([a, b]) => a === x && b === y)) return { label: 'Look', far: 1, run: () => UI.toast(knows('slam') ? 'Stand close and slam the ground (Q).' : 'The wall is cracked, but you cannot break it yet.') };
   if (HALL.crevice.some(([a, b]) => a === x && b === y)) return { label: 'Look', far: 1, run: () => UI.toast(knows('dash') ? 'Face across and dash (Shift).' : 'Too wide to step over. If only you could dash.') };
   if (HALL.flame.some(([a, b]) => a === x && b === y)) return { label: 'Look', far: 1, run: () => UI.toast(knows('phase') ? 'Dash straight through (Shift).' : 'The flames are too fierce to cross.') };
-  const o = S.hall[key]; if (!o) return null;
-  if (o.t === 'forage') return { label: 'Pick', far: 1, run: () => { if (give(o.id)) { delete S.hall[key]; Sound.play('pick'); } } };
-  return h === 'pick' ? { label: 'Mine', far: 1, run: () => hit(x, y, o) } : null;
+  return null;
 }
 function openDoor(id) {
-  const d = DUNGEONS[id];
-  if (prevOf[id] && !S.delve.beaten[prevOf[id]]) { UI.toast(`Sealed until the ${FOES[DUNGEONS[prevOf[id]].boss].n.toLowerCase()} is beaten.`); Sound.play('no'); return; }
-  if (!S.delve.keys[id]) { UI.toast(`Locked. Gorm has the key, and he wants a ${item(d.meal).n.toLowerCase()}.`); Sound.play('no'); return; }
+  if (!canEnter(id)) { UI.toast(`Locked. The ${FOES[DUNGEONS[prevOf[id]].boss].n.replace('The ', '').toLowerCase()} has the key.`); Sound.play('no'); return; }
   travel(id);
 }
 
 // ---------- Gorm, who keeps the keys and sells the gear ----------
 const GORM_LOOK = { skin: '#c98d62', hair: '#c9c2da', style: 'short', shirt: '#6a4f86', pants: '#3b2a55', apron: '#c4915c', beard: 1 };
 const WEAPONS = [
-  { id: 'sword1', cost: 150, need: [] }, { id: 'sword2', cost: 400, need: [['cubar', 4]] },
-  { id: 'spear', cost: 700, need: [['silk', 6], ['febar', 2]], after: 'cave' }, { id: 'sword3', cost: 1200, need: [['febar', 5]], after: 'cave' },
-  { id: 'hammer', cost: 2000, need: [['febar', 6], ['crystal', 4]], after: 'cave2' }, { id: 'sword4', cost: 2500, need: [['febar', 6], ['silk', 8], ['fang', 1]], after: 'cave' },
+  { id: 'sword1', cost: 150, need: [] }, { id: 'sword2', cost: 400, need: [['copper', 12]] },
+  { id: 'spear', cost: 700, need: [['silk', 6], ['iron', 6]], after: 'cave' }, { id: 'sword3', cost: 1200, need: [['iron', 15]], after: 'cave' },
+  { id: 'hammer', cost: 2000, need: [['iron', 18], ['crystal', 4]], after: 'cave2' }, { id: 'sword4', cost: 2500, need: [['iron', 18], ['silk', 8], ['fang', 1]], after: 'cave' },
   { id: 'emberblade', cost: 4000, need: [['golemcore', 1], ['crystal', 8], ['ember', 10]], after: 'cave3' }
 ];
-const FORGE = [{ cost: 300, need: [['cubar', 3]] }, { cost: 900, need: [['febar', 4], ['slimegel', 6]] }, { cost: 2000, need: [['crystal', 5], ['ember', 6]] }];
-let gormTab = 'keys';
+const FORGE = [{ cost: 300, need: [['copper', 9]] }, { cost: 900, need: [['iron', 12], ['slimegel', 6]] }, { cost: 2000, need: [['crystal', 5], ['ember', 6]] }];
+let gormTab = 'weapons';
 function gormPanel() {
   const have = id => S.bag.concat(S.chest).some(b => b && b[0] === id);
   const afford = (need, cost) => S.gold >= cost && need.every(([i, n]) => count(i) >= n);
@@ -209,20 +195,15 @@ function gormPanel() {
   const row = (icon, title, body, button) => el('div', { class: 'item' }, icon, el('div', {}, el('b', {}, title), body), el('div', { class: 'btns' }, button));
   const again = f => () => { f(); gormPanel(); };
   let list;
-  if (gormTab === 'keys') list = Object.entries(DUNGEONS).map(([id, d], i) => {
-    const open = S.delve.keys[id], sealed = prevOf[id] && !S.delve.beaten[prevOf[id]], recipe = COOK.find(r => r.id === d.meal);
-    return row(ic(d.meal), `Level ${i + 1}: ${d.n}`, [el('p', {}, `Boss: ${FOES[d.boss].n}. Beating it teaches ${d.reward}.`), el('p', {}, open ? (sealed ? 'You have the key. The door is still sealed.' : S.delve.beaten[id] ? 'Cleared. The boss comes back after a week.' : 'You have the key. The door is open.') : ['The key costs one ', item(d.meal).n.toLowerCase(), '. Cook it with ', needText(recipe.need), '.'])],
-      !open && btn('Give meal', again(() => { take(d.meal); S.delve.keys[id] = 1; Sound.play('goal'); UI.toast(`Gorm hands you the key to the ${d.n}.`, 1); }), '', !count(d.meal)));
-  });
   if (gormTab === 'weapons') list = [...WEAPONS.filter(w => !w.after || S.delve.beaten[w.after]).map(w => row(ic(w.id), item(w.id).n, [el('p', {}, `${item(w.id).d} Damage ${item(w.id).dmg}.`), price(w.need, w.cost)], btn(have(w.id) ? 'Owned' : 'Buy', again(() => { if (give(w.id)) pay(w.need, w.cost); }), '', have(w.id) || !afford(w.need, w.cost) || !room(w.id)))),
     ...[['seed_glowcap', 'cave', 60], ['seed_pepper', 'cave2', 90], ['seed_starfruit', 'cave3', 300]].filter(([, a]) => S.delve.beaten[a]).map(([id, , c]) => row(ic(id), item(id).n, [el('p', {}, item(id).d), price([], c)], btn('Buy', again(() => { if (give(id)) pay([], c); }), '', S.gold < c || !room(id))))];
   if (gormTab === 'forge') { const owned = WEAPONS.filter(w => have(w.id)); list = owned.length ? owned.map(w => { const lv = S.hero.forge[w.id] || 0, next = FORGE[lv]; return row(ic(w.id), `${item(w.id).n}${lv ? ' +' + lv : ''}`, next ? [el('p', {}, `Upgrade to +${lv + 1}: 15% more damage.`), price(next.need, next.cost)] : el('p', {}, 'As sharp as it will ever be.'), next && btn('Upgrade', again(() => { pay(next.need, next.cost); S.hero.forge[w.id] = lv + 1; }), '', !afford(next.need, next.cost))); }) : [el('p', {}, 'Bring me a weapon and I will make it better.')]; }
   if (gormTab === 'armor') list = Object.entries(ARMORS).map(([id, a]) => { const own = S.hero.armors.includes(id), on = S.hero.armor === id; return row(ic(id), a.n, [el('p', {}, a.d), !own && price(a.need, a.cost)], own ? btn(on ? 'Wearing' : 'Wear', again(() => { S.hero.armor = id; }), '', on) : btn('Make', again(() => { pay(a.need, a.cost); S.hero.armors.push(id); S.hero.armor = id; }), '', !afford(a.need, a.cost))); });
   const lv = heroLevel();
   UI.panel('gorm', [el('div', { class: 'head' }, el('h2', {}, 'Gorm'), btn('Close', UI.close, 'alt')),
-    el('p', {}, 'Keys for good cooking, steel for good coin. I do love a hot meal.'),
+    el('p', {}, 'Steel for good coin and what you dig up. The keys to the deeper doors are with the things behind them.'),
     el('p', {}, `You are level ${lv}. ${lv < MAX_LEVEL ? `${XP_AT(lv + 1) - S.hero.xp} experience to the next.` : 'There is nothing left to teach you.'}`),
-    el('div', { class: 'tabs' }, [['keys', 'Dungeons'], ['weapons', 'Weapons'], ['forge', 'Upgrade'], ['armor', 'Armor']].map(([id, n]) => btn(n, () => { gormTab = id; gormPanel(); }, gormTab === id ? '' : 'alt', false, { 'aria-pressed': String(gormTab === id) }))),
+    el('div', { class: 'tabs' }, [['weapons', 'Weapons'], ['forge', 'Upgrade'], ['armor', 'Armor']].map(([id, n]) => btn(n, () => { gormTab = id; gormPanel(); }, gormTab === id ? '' : 'alt', false, { 'aria-pressed': String(gormTab === id) }))),
     el('div', { class: 'list' }, list)]);
 }
 

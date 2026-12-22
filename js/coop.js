@@ -181,7 +181,7 @@ const Co = (() => {
       write(op, p, v); if (p.startsWith('home|')) house = true; if (p.startsWith('animals|')) herd = true;
     }
     base = flatten();
-    if (ops.some(o => o[1].startsWith('delve|cracked'))) { laySolidsHall(); if (S.loc === 'hall') paintHall(); }
+    if (ops.some(o => /^delve\|(cracked|broken|beaten)/.test(o[1]))) refreshGates();
     if (!C.started || title) return;
     for (const [op, p] of ops) if (op === '=' && p.startsWith('delve|beaten|')) abilityNews(p.slice(13));
     if (house) { if (DECOR.on) { DECOR.sel = DECOR.drag = null; } rebuildHouse(); if (DECOR.on) UI.decor(); }
@@ -244,7 +244,14 @@ const Co = (() => {
   function foesFrom(m) {
     if (S?.loc !== m.loc || C.foeOwner() === C.me) return;
     const old = new Map(foes.map(f => [f.id, f]));
-    foes = m.f.map(([id, type, x, y, st, t, face, hp, hit, anim]) => { const f = old.get(id) || { id, type, x, y, hx: x, hy: y, vx: 0, vy: 0 }; const slammed = f.st === 'wind' && st === 'rest' && FOES[type].pound; Object.assign(f, { tx: x, ty: y, st, t, f: face, hp, hit, anim }); if (slammed) pound(f); return f; });
+    const seen = new Set(m.f.map(q => q[0]));
+    for (const f of foes) if (!seen.has(f.id) && f.st === 'wind' && f.t < .2 && FOES[f.type].ai === 'boom') blast(f);
+    foes = m.f.map(([id, type, x, y, st, t, face, hp, hit, anim, move, aim]) => {
+      const f = old.get(id) || { id, type, x, y, hx: x, hy: y, vx: 0, vy: 0 }, was = f.st, how = f.st && moveOf(f);
+      Object.assign(f, { tx: x, ty: y, st, t, f: face, hp, hit, anim, m: move, aim });
+      if (was === 'wind' && st === 'rest' && how !== 'summon') release(f); else if (was === 'leap' && st === 'rest' && how === 'hop') pound(f);
+      return f;
+    });
   }
   C.sendHit = (f, dmg, ang) => { const to = C.foeOwner(), m = { t: 'hit', to, id: f.id, dmg, ang }; if (C.host) send(links.get(to), { ...m, from: 0 }); else toHost(m); f.hit = .14; };
   function remoteHit(m, from) { const f = foes.find(f => f.id === m.id); if (f) hurtFoe(f, m.dmg, m.ang, from); }
@@ -258,7 +265,7 @@ const Co = (() => {
     S.time = Math.min(DAY_END, S.time + dt * MIN_PER_SEC);
     flush();
     const owner = C.foeOwner();
-    if (isDungeon(S.loc) && owner === C.me && inCave().length) { const m = { t: 'foes', loc: S.loc, f: foes.map(f => [f.id, f.type, Math.round(f.x), Math.round(f.y), f.st, +f.t.toFixed(2), f.f, f.hp, Math.max(0, +f.hit.toFixed(2)), +f.anim.toFixed(1)]) }; if (C.host) toAll(m); else toHost(m); }
+    if (isDungeon(S.loc) && owner === C.me && inCave().length) { const m = { t: 'foes', loc: S.loc, f: foes.map(f => [f.id, f.type, Math.round(f.x), Math.round(f.y), f.st, +f.t.toFixed(2), f.f, f.hp, Math.max(0, +f.hit.toFixed(2)), +f.anim.toFixed(1), f.m, +f.aim.toFixed(2)]) }; if (C.host) toAll(m); else toHost(m); }
     if (C.host) {
       const loc = S.loc; S.loc = 'out'; updateCreatures(Math.min(.2, dt)); S.loc = loc;
       const p = { 0: mine() }; for (const pid in others) if (links.has(+pid)) p[pid] = others[pid];
