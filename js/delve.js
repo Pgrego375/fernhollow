@@ -72,17 +72,18 @@ function dashStep(dt) {
 }
 function needSword() { if (swordHeld()) return true; UI.toast('Hold a weapon for that.'); return false; }
 function slam() {
-  if (!knows('slam') || CD.slam > 0 || paused || !(isDungeon(S.loc) || S.loc === 'hall') || !needSword()) return;
+  if (!knows('slam') || CD.slam > 0 || paused || !(isDungeon(S.loc) || S.loc === 'hall' || inArena()) || downed > 0 || !needSword()) return;
   CD.slam = 6; const r = heroLevel() >= 10 ? 62 : 46, w = held(); shake = .3; Sound.play('mine'); Sound.play('slash');
   for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; fx.push({ x: P.x + Math.cos(a) * 8, y: P.y - 4 + Math.sin(a) * 6, vx: Math.cos(a) * r * 3, vy: Math.sin(a) * r * 2.2, g: 0, life: .28, t: 0, c: '#ffe6a0', s: 3 }); }
   for (const f of [...foes]) { const d = Math.hypot(f.x - P.x, f.y - P.y + 6); if (d < r + FOES[f.type].r) hurtFoe(f, Math.round(item(w).dmg * 1.5 * damageMul(w)), Math.atan2(f.y - P.y, f.x - P.x)); }
+  if (inArena()) sendBlow(0, 6.3, r, Math.round(item(w).dmg * 1.5 * damageMul(w)));
   const close = ([x, y]) => Math.hypot(x * 16 + 8 - P.x, y * 16 + 8 - P.y) < r;
   const wall = isDungeon(S.loc) && caveGates.find(g => g.gate === 'slam' && gateShut(g) && g.tiles.some(close));
   if (wall) { S.delve.broken[S.loc] = 1; refreshGates(); puff(wall.tiles[0][0] * 16 + 8, wall.tiles[0][1] * 16 + 16, ROCK, 40, 70); Sound.play('fall'); UI.toast('The cracked wall comes down.', 1); }
   if (S.loc === 'hall' && !S.delve.cracked && HALL.cracked.some(close)) { S.delve.cracked = 1; laySolidsHall(); paintHall(); puff(HALL.cracked[1][0] * 16 + 8, HALL.cracked[1][1] * 16 + 8, ROCK, 40, 70); Sound.play('fall'); UI.toast('The cracked wall comes down.', 1); }
 }
 function bolt() {
-  if (!knows('bolt') || CD.bolt > 0 || paused || !isDungeon(S.loc) || !needSword()) return;
+  if (!knows('bolt') || CD.bolt > 0 || paused || !(isDungeon(S.loc) || inArena()) || downed > 0 || !needSword()) return;
   CD.bolt = 2.5; let [dx, dy] = DIR[P.dir], best = 150; for (const f of foes) { const d = Math.hypot(f.x - P.x, f.y - P.y + 8); if (d < best) { best = d; dx = (f.x - P.x) / d; dy = (f.y - P.y + 8) / d; } }
   faceTo(P.x + dx * 20, P.y + dy * 20); fireShot({ dx, dy, dmg: Math.round(item(held()).dmg * .9 * damageMul(held())) }); Sound.play('leap');
 }
@@ -91,10 +92,11 @@ function bolt() {
 const HALL_W = 22, HALL_H = 14;
 const row = (y, x0) => [0, 1, 2].map(i => [x0 + i, y]);
 const HALL = { keeper: [2, 8], counter: [[1, 9], [2, 9], [3, 9]], exit: 10, crevice: row(6, 8), cracked: row(6, 13), flame: row(6, 18), posts: [7, 11, 12, 16, 17] };
+const HALL_ARENA = [9, 10];      // the rows where the way into the arena leaves the hall, on the right
 LOCS.hall = { w: HALL_W, h: HALL_H, solid: new Uint8Array(HALL_W * HALL_H) };
 function laySolidsHall() {
   const L = LOCS.hall, put = (x, y) => { L.solid[y * HALL_W + x] = 1; }; L.solid.fill(0);
-  for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) if (y < 4 || x < 1 || x > HALL_W - 2 || (y === HALL_H - 1 && x !== HALL.exit && x !== HALL.exit + 1)) put(x, y);
+  for (let y = 0; y < HALL_H; y++) for (let x = 0; x < HALL_W; x++) if (y < 4 || x < 1 || x > HALL_W - 2 || (y === HALL_H - 1 && x !== HALL.exit && x !== HALL.exit + 1)) if (!(x === HALL_W - 1 && HALL_ARENA.includes(y))) put(x, y);
   for (const x of HALL.posts) for (let y = 4; y <= 6; y++) put(x, y);      // rock between the doorways
   for (const [x, y] of [...HALL.counter, HALL.keeper, ...HALL.crevice, ...HALL.flame, ...(S?.delve?.cracked ? [] : HALL.cracked)]) put(x, y);
 }
@@ -127,6 +129,11 @@ function paintHall() {
   for (const [x, y] of HALL.flame) { rect(x * 16, y * 16 - 2, 16, 20, '#2a1418'); for (let i = 0; i < 9; i++) rect(x * 16 + hash(i, x, y) * 14 | 0, y * 16 + hash(y, i, x) * 15 | 0, 3, 1, i % 3 ? '#e8601c' : '#ffb838'); }
 
   pileWalls(g, 'hall', HALL_W, HALL_H, (x, y) => !inMap(x, y) ? false : floorAt(x, y), () => false, 21);
+
+  // the way into the arena: a red runner between two flagged posts
+  { const top = HALL_ARENA[0] * 16, h = HALL_ARENA.length * 16, x0 = (HALL_W - 4) * 16;
+    rect(x0, top + 4, 64, h - 8, '#8f2f3a'); rect(x0, top + 6, 64, 2, '#ffd86a'); rect(x0, top + h - 8, 64, 2, '#ffd86a'); rect(x0 + 48, top + 4, 16, h - 8, 'rgba(10,4,18,.45)');
+    for (const y of [top - 2, top + h + 2]) { rect(x0 + 40, y - 26, 6, 28, '#2a1f3d'); rect(x0 + 41, y - 25, 4, 26, '#8a5a35'); rect(x0 + 24, y - 24, 17, 13, '#2a1f3d'); rect(x0 + 25, y - 23, 16, 11, '#c8432f'); rect(x0 + 30, y - 20, 5, 5, '#ffd86a'); } }
 
   for (const [id, d] of Object.entries(DUNGEONS)) {          // a doorway for each level, each in its own crystal
     const x = d.door * 16 + 8, col = DOOR_COL[id];
@@ -211,7 +218,7 @@ const ABILITIES = [['dash', 'Dash', 'Shift', dash, () => DASH.cool], ['slam', 'S
 let abilShown = '';
 function heroHud() {
   const box = document.getElementById('abil'), buff = S.hero.buff && S.hero.buff.day === S.day ? BUFFS[S.hero.buff.k].n : '';
-  const show = ABILITIES.filter(([a]) => knows(a) && (a === 'dash' || isDungeon(S.loc) || S.loc === 'hall')), lv = heroLevel(), fighting = isDungeon(S.loc) || S.loc === 'hall';
+  const show = ABILITIES.filter(([a]) => knows(a) && (a === 'dash' || isDungeon(S.loc) || S.loc === 'hall' || inArena())), lv = heroLevel(), fighting = isDungeon(S.loc) || S.loc === 'hall' || inArena();
   const sig = `${show.map(a => a[0])}|${fighting || S.hero.xp ? lv : ''}|${buff}`;
   if (sig !== abilShown) {
     abilShown = sig;

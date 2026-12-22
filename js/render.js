@@ -41,6 +41,7 @@ const TINT = [[360, '#ffdcc4'], [440, '#fff4e6'], [560, '#ffffff'], [990, '#ffff
 function ambientLight() {
   if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : S.loc === 'cave3' ? '#77484a' : '#6a3c68';
   if (S.loc === 'hall') return '#8a80b4';
+  if (S.loc === 'arena') return '#fff0dc';
   if (S.loc === 'house') return mix('#ffffff', '#a391bd', clamp((S.time - 1080) / 150, 0, 1));
   let c = TINT[TINT.length - 1][1]; for (let i = 1; i < TINT.length; i++) if (S.time < TINT[i][0]) { const [a, x] = TINT[i - 1], [b, y] = TINT[i]; c = mix(x, y, clamp((S.time - a) / (b - a), 0, 1)); break; }
   if (S.weather === 'rain') c = hex(rgb(c).map((v, i) => v * [.74, .8, .92][i])); if (S.weather === 'snow') c = hex(rgb(c).map((v, i) => v * [.9, .94, 1][i])); return c;
@@ -54,7 +55,7 @@ function render() {
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
   const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = isDungeon(S.loc), hall = S.loc === 'hall', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
   g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = cave ? '#1c1430' : '#2a2138'; g.fillRect(0, 0, vw, vh);
-  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : houseImg, 0, 0);
+  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : inArena() ? paintArena() : houseImg, 0, 0);
   const lights = [], list = [], add = (y, f) => list.push([y, f]), sh = (w, x, y) => { const s = ART.shadow[w]; g.drawImage(s, Math.round(x - w / 2), Math.round(y - s.height / 2)); };
   const lamp = clamp((S.time - 1110) / 130, 0, 1), night = lamp > 0;
   if (out) {
@@ -130,7 +131,11 @@ function render() {
     living(S.loc).forEach((a, i) => labels.push({ x: 32 + i * 32, y: i % 2 ? 42 : 27, text: a.name }));      // two heights so long names fit
     add(PEN_BOARD_Y * 16 + 13, () => g.drawImage(ART.board, (d + 1) * 16 - (ART.board.width >> 1), PEN_BOARD_Y * 16 + 15 - ART.board.height));
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
+  } else if (inArena()) {
+    labels.push({ x: ARENA_W * 8, y: 46, text: arenaTitle() });
+    for (const x of [3, 18]) { add(13 * 16, () => drawFlame(g, x * 16 + 8, 12 * 16 + 15, x)); add(4 * 16, () => drawFlame(g, x * 16 + 8, 3 * 16 + 9, x + 4)); }
   } else if (hall) {
+    labels.push({ x: (HALL_W - 2) * 16, y: HALL_ARENA[0] * 16, text: 'Arena' }); lights.push([(HALL_W - 1) * 16, 10 * 16, 40, '#ff9a5a']);
     const keeper = ART.gorm ||= personSprites(GORM_LOOK), kx = HALL.keeper[0] * 16 + 8, ky = HALL.keeper[1] * 16 + 14;
     add(ky, () => g.drawImage(keeper[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 29, text: 'Gorm' }); lights.push([kx, ky - 8, 80, '#ffc87a']);
     for (const [id, d] of Object.entries(DUNGEONS)) { lights.push([d.door * 16 + 8, 34, 46, CRYSTALS[DOOR_COL[id]][2]]); }
@@ -165,8 +170,8 @@ function render() {
   }
   // the player
   if (!title && !DECOR.on) {
-    if (cave && swordHeld()) add(P.y + (Math.sin(SLASH.ang) < -.3 ? -1 : 1), () => drawSlash(g));
-    const blink = hurtT > 0 && Math.sin(T * 50) > 0;
+    if ((cave || inArena()) && swordHeld()) add(P.y + (Math.sin(SLASH.ang) < -.3 ? -1 : 1), () => drawSlash(g));
+    const blink = downed > 0 || (hurtT > 0 && Math.sin(T * 50) > 0);
     const X = Math.round(P.x), Y = Math.round(P.y) + 1, fr = P.moving ? Math.floor(P.anim) % 4 : 0, b = P.bump > 0 ? -1 : 0; sh(14, X, Y - 1);
     add(P.y, () => {
       const tool = P.tool || (FISHING ? { id: 'rod', t: FISHING.st === 'fly' ? FISHING.t : .3 } : null), im = P.sprites[P.dir][tool ? 0 : fr], drawTool = () => { if (!tool || tool.id === 'cut') return;
@@ -183,6 +188,7 @@ function render() {
     if (!asleep) sh(14, X, Y - 1);
     add(o.y, () => { if (!asleep) { g.drawImage(Co.spritesFor(p.look)[o.dir][o.m ? Math.floor(o.anim) % 4 : 0], X - 9, Y - 29); if (o.tool && o.tool !== 'cut') g.drawImage(icon(o.tool), X + (o.dir === 3 ? -20 : 3), Y - 24); else if (o.hold?.startsWith('sword') && o.loc === 'cave') g.drawImage(icon(o.hold), X + (o.dir === 3 ? -18 : 1), Y - 22); if (o.pet) g.drawImage(icon('hand'), X + DIR[o.dir][0] * 13 - 9, Y - 20 + DIR[o.dir][1] * 9); } });
     labels.push({ x: X, y: Y - (asleep ? 6 : 29), text: asleep ? p.name + ' zz' : p.name });
+    if (inArena() && o.hp !== null && o.hp !== undefined) add(o.y + 1, () => { g.fillStyle = INK; g.fillRect(X - 11, Y + 2, 22, 4); g.fillStyle = '#e8554d'; g.fillRect(X - 10, Y + 3, Math.max(0, o.hp / 5), 2); });
   }
   // a small hand over the nearest animal that still wants petting
   if (out && !title && !FISHING) { let c = null, d = 60; for (const q of critters) { const e = Math.hypot(q.x - P.x, q.y - P.y); if (needsPet(q) && !q.a?.ready && e < d) { d = e; c = q; } } if (c && !(P.petting > 0)) { const h = ART.animals[c.a?.type || 'cat'][0][0].height; add(9e3, () => g.drawImage(icon('hand'), c.x - 9 | 0, c.y - h - (c.a?.ready ? 34 : 15) + Math.sin(T * 4) * 1.5 | 0)); } }

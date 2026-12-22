@@ -78,7 +78,7 @@ function migrate(s) {
   }
   if (s.v < 8) {      // the floors were redrawn: keep who has been beaten, lay the rooms out afresh
     s.cave = { ...newFloor(), brood: s.cave?.brood || 0 }; s.cave2 = { ...newFloor(), brood: s.cave2?.brood || 0 }; s.cave3 = { ...newFloor(), brood: s.cave3?.brood || 0 }; s.cave4 = newFloor(); s.hall = {};
-    if (isDungeon(s.loc) || s.loc === 'hall') s.loc = 'out'; s.v = 8; s.isNew ||= 8;
+    if (isDungeon(s.loc) || s.loc === 'hall' || s.loc === 'arena') s.loc = 'out'; s.v = 8; s.isNew ||= 8;
   }
   ensureDelve(s);
   for (const id in PEOPLE) s.people[id] ||= { pts: 0, met: false, talked: false, gifted: false };
@@ -130,6 +130,7 @@ function intent(x, y) {
   const key = K(x, y), out = S.loc === 'out', h = held(), hi = h && item(h);
   if (isDungeon(S.loc)) return caveIntent(x, y, key, h);
   if (S.loc === 'hall') return hallIntent(x, y, key, h);
+  if (inArena()) return arenaIntent(x, y);
   if (S.loc === 'grove') return groveIntent(x, y, key, h);
   if (PENS[S.loc]) {
     const d = penDoor(S.loc), id = S.loc;
@@ -342,7 +343,7 @@ function updateCreatures(dt) {
 
 // ---------- days ----------
 function travel(loc) {
-  Sound.play('door'); foes = []; shots = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (isDungeon(loc)) { enterCave(loc); P.x = CAVE_DOOR[0] * 16 + 8; P.y = (CAVE_DOOR[1] - 1) * 16; P.dir = 1; if (!S.bag.some(b => b && item(b[0]).k === 'sword')) UI.toast('Something is moving in here. Gorm sells weapons.'); } else if (loc === 'hall' || loc.startsWith('hall_')) { const from = DUNGEONS[loc.slice(5)]; S.loc = 'hall'; paintHall(); P.x = from ? from.door * 16 + 8 : (HALL.exit + 1) * 16; P.y = from ? 4 * 16 + 12 : (HALL_H - 2) * 16 + 10; P.dir = from ? 0 : 1; } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
+  Sound.play('door'); foes = []; shots = []; UI.fade(() => { if (inArena() && loc !== 'arena') leaveArena(); S.loc = loc; P.path = null; P.slow = 0; fx = []; Input.release(); if (loc === 'arena') enterArena(); else if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (isDungeon(loc)) { enterCave(loc); P.x = CAVE_DOOR[0] * 16 + 8; P.y = (CAVE_DOOR[1] - 1) * 16; P.dir = 1; if (!S.bag.some(b => b && item(b[0]).k === 'sword')) UI.toast('Something is moving in here. Gorm sells weapons.'); } else if (loc === 'hall' || loc.startsWith('hall_')) { const from = DUNGEONS[loc.slice(5)]; S.loc = 'hall'; paintHall(); P.x = from ? from.door * 16 + 8 : (HALL.exit + 1) * 16; P.y = from ? 4 * 16 + 12 : (HALL_H - 2) * 16 + 10; P.dir = from ? 0 : 1; if (loc === 'hall_arena') { P.x = (HALL_W - 2) * 16; P.y = 10 * 16 + 11; P.dir = 3; } } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
 }
 function askSleep() { if (Co.on) return UI.ask('Go to bed? The day ends when everyone is asleep.', [['Sleep', () => Co.sleep(true)], ['Stay up']]); UI.ask('Go to bed? This ends the day and saves your farm.', [['Sleep', () => endDay(false)], ['Stay up']]); }
 function rollWeather(se) { return Math.random() < [.24, .16, .28, .4][se] ? (se === 3 ? 'snow' : 'rain') : 'sun'; }
@@ -434,6 +435,8 @@ function checkGoal() {
 function move(dt) {
   let [ix, iy] = Input.axis(); const manual = ix || iy;
   if (manual) { P.path = null; P.goal = null; }
+  if (downed > 0) { P.moving = false; return; }
+  P.slow = Math.max(0, (P.slow || 0) - dt);
   if (P.tool || FISHING || P.petting > 0) { P.petting -= dt; P.moving = false; return; }
   if (!manual && P.path) {
     if (!P.path.length) { const g = P.goal; P.path = null; P.goal = null; if (g) { faceTo(g[0] * 16 + 8, g[1] * 16 + 10); const it = intent(...g); if (it) it.run(); } P.moving = false; return; }
@@ -442,13 +445,15 @@ function move(dt) {
   if (DASH.t > 0) { dashStep(dt); P.moving = true; return; }
   const len = Math.hypot(ix, iy); P.moving = len > .1; if (!P.moving) return;
   if (len > 1) { ix /= len; iy /= len; }
-  const tx = Math.floor(P.x / 16), ty = Math.floor(P.y / 16), slab = objAt(tx, ty)?.t === 'slab' || (S.loc === 'out' && [G_PATH, G_STONE, G_WOOD].includes(ground(tx, ty))), sp = speedMul() * (slab ? 88 : 78) * (S.energy <= 0 ? .65 : 1) * (SLASH.t < .18 ? .55 : 1) * dt;
+  const tx = Math.floor(P.x / 16), ty = Math.floor(P.y / 16), slab = objAt(tx, ty)?.t === 'slab' || (S.loc === 'out' && [G_PATH, G_STONE, G_WOOD].includes(ground(tx, ty))), sp = (P.slow > 0 ? .55 : 1) * speedMul() * (slab ? 88 : 78) * (S.energy <= 0 ? .65 : 1) * (SLASH.t < .18 ? .55 : 1) * dt;
   if (SLASH.t > .18) P.dir = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? 2 : 3) : iy > 0 ? 0 : 1;
   const hitAt = (x, y) => [[-4, -4], [4, -4], [-4, 1], [4, 1]].some(([a, b]) => solidAt(Math.floor((x + a) / 16), Math.floor((y + b) / 16))), stuck = hitAt(P.x, P.y), ox = P.x, oy = P.y;
   if (stuck || !hitAt(P.x + ix * sp, P.y)) P.x += ix * sp; if (stuck || !hitAt(P.x, P.y + iy * sp)) P.y += iy * sp;
   if (P.path && Math.hypot(P.x - ox, P.y - oy) < sp * .2) { if ((P.stuck = (P.stuck || 0) + dt) > .4) { P.path = null; P.goal = null; P.stuck = 0; } } else P.stuck = 0;
   const before = Math.floor(P.anim); P.anim += dt * 8 * Math.min(1, len + .2); if (Math.floor(P.anim) !== before && Math.floor(P.anim) % 2) Sound.play('step');
   if (S.loc === 'house' && P.y > (houseDims().h - .65) * 16) travel('out');
+  if (S.loc === 'hall' && P.x > (HALL_W - 1) * 16 - 2 && HALL_ARENA.includes(Math.floor(P.y / 16))) travel('arena');
+  if (S.loc === 'arena' && P.y > (ARENA_H - .6) * 16) travel('hall_arena');
   if (S.loc === 'out' && S.woods && P.x < 14 && Math.abs(P.y - (WOODS.y0 + 1) * 16) < 20) travel('grove');
   if (S.loc === 'grove' && P.x > (GROVE_W - .7) * 16) travel('woodsOut');
   if (PENS[S.loc] && P.y > (PENS[S.loc].h - .65) * 16) travel('leave_' + S.loc);
@@ -474,7 +479,7 @@ function act() {
 }
 function tapWorld(wx, wy) {
   if (FISHING) return fishAction(); if (P.tool) return;
-  if (swordHeld() && isDungeon(S.loc)) {      // a click or tap swings towards that point, enemy or not
+  if (swordHeld() && (isDungeon(S.loc) || inArena())) {      // a click or tap swings towards that point, enemy or not
     const x = Math.floor(wx / 16), y = Math.floor(wy / 16), it = intent(x, y);
     if (it?.label === 'Leave' && Math.abs(x * 16 + 8 - P.x) < 40 && Math.abs(y * 16 + 8 - P.y) < 40) return it.run();
     if (it?.label === 'Cut' && Math.hypot(x * 16 + 8 - P.x, y * 16 + 8 - P.y) < 30) return it.run();

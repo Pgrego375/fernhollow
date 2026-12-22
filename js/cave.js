@@ -214,10 +214,10 @@ const SWING_WAIT = .75;      // seconds between sword swings
 const SLASH = { t: 1, ang: 0, hit: null, cool: 0 };
 const swordHeld = () => { const h = held(); return h && item(h).k === 'sword' ? item(h) : null; };
 function slash(ax, ay) {
-  const w = swordHeld(); if (!w || SLASH.cool > 0 || P.tool) return; let aim = null, best = 46;
+  const w = swordHeld(); if (!w || SLASH.cool > 0 || P.tool || downed > 0) return; let aim = null, best = 46;
   if (w.kind) best = 170;
   if (ax === undefined) { for (const f of foes) { const d = Math.hypot(f.x - P.x, f.y - P.y + 6); if (d < best + FOES[f.type].r) { best = d; aim = f; } } if (aim) { ax = aim.x; ay = aim.y; } else { ax = P.x + DIR[P.dir][0] * 20; ay = P.y - 6 + DIR[P.dir][1] * 20; } }
-  faceTo(ax, ay + 6); SLASH.t = 0; SLASH.cool = (w.wait || SWING_WAIT) / hasteMul(); SLASH.ang = Math.atan2(ay - (P.y - 7), ax - P.x); SLASH.hit = new Set(); if (w.kind) looseWeapon(held(), SLASH.ang); else Sound.play('slash');
+  faceTo(ax, ay + 6); SLASH.t = 0; SLASH.cool = (w.wait || SWING_WAIT) / hasteMul(); SLASH.ang = Math.atan2(ay - (P.y - 7), ax - P.x); SLASH.hit = new Set(); if (w.kind) looseWeapon(held(), SLASH.ang); else { Sound.play('slash'); if (inArena()) sendBlow(SLASH.ang, w.arc || 1.35, w.reach || 27, Math.round(w.dmg * damageMul(held())), w.venom ? { venom: w.venom } : null); }
 }
 function foeLoot(type) {      // what the person who struck the last blow gets
   const coins = (lo, extra) => { const c = lo + Math.random() * extra | 0; S.gold += c; S.stats.earned += c; };
@@ -285,12 +285,16 @@ function updateBullets(dt) {
   }
   bullets = bullets.filter(b => b.t > 0);
 }
+const bump = (x, y, r) => [[-r, 0], [r, 0], [0, -r], [0, r]].some(([a, b]) => solidAt(Math.floor((x + a) / 16), Math.floor((y + b) / 16)));
+function knock(dt) {      // being thrown back by a blow
+  if (P.kx || P.ky) { const nx = P.x + P.kx * dt, ny = P.y + P.ky * dt; if (!bump(nx, P.y - 1, 4)) P.x = nx; if (!bump(P.x, ny - 1, 4)) P.y = ny; const d = Math.exp(-dt * 11); P.kx *= d; P.ky *= d; if (Math.hypot(P.kx, P.ky) < 8) P.kx = P.ky = 0; }
+}
 function updateCombat(dt) {
   SLASH.t += dt; SLASH.cool -= dt; hurtT -= dt; shake = Math.max(0, shake - dt); updateShots(dt);
+  if (inArena()) { knock(dt); updateArena(dt); return; }
   if (!isDungeon(S.loc)) { S.hp = Math.min(maxHp(), S.hp + dt * .8); return; }
   updateSeal(); updateBullets(dt); if (paused) return;
-  const bump = (x, y, r) => [[-r, 0], [r, 0], [0, -r], [0, r]].some(([a, b]) => solidAt(Math.floor((x + a) / 16), Math.floor((y + b) / 16)));
-  if (P.kx || P.ky) { const nx = P.x + P.kx * dt, ny = P.y + P.ky * dt; if (!bump(nx, P.y - 1, 4)) P.x = nx; if (!bump(P.x, ny - 1, 4)) P.y = ny; const d = Math.exp(-dt * 11); P.kx *= d; P.ky *= d; if (Math.hypot(P.kx, P.ky) < 8) P.kx = P.ky = 0; }
+  knock(dt);
   const w = swordHeld();
   if (w && !w.kind && SLASH.t < .18) for (const f of [...foes]) { if (SLASH.hit.has(f)) continue; const dx = f.x - P.x, dy = f.y - (P.y - 6), d = Math.hypot(dx, dy); let a = Math.atan2(dy, dx) - SLASH.ang; a = Math.atan2(Math.sin(a), Math.cos(a)); if (d < (w.reach || 27) + FOES[f.type].r && (Math.abs(a) < (w.arc || 1.35) || d < 12)) { SLASH.hit.add(f); hurtFoe(f, Math.round(w.dmg * damageMul(held()) * rnd(.85, 1.2)), Math.atan2(dy, dx), undefined, w.venom ? { venom: w.venom } : null); if (w.shove && !FOES[f.type].boss) { f.vx *= w.shove; f.vy *= w.shove; } } }
   const bite = f => { const F = FOES[f.type]; if (F.ai === 'boom' || f.kb > 0 || f.st === 'rest' || Math.hypot(P.x - f.x, P.y - 6 - f.y) >= F.r + 6) return false; hurtPlayer(f.st === 'leap' || f.st === 'charge' ? F.dmg : Math.ceil(F.dmg * .6), f.x, f.y); return true; };

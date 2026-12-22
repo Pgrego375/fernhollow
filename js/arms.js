@@ -46,7 +46,7 @@ function armSprite(id) {
 let shots = [];
 const SHOT_LOOK = { arrow: ['#f4f0ff', '#d9b27a'], bolt: ['#ffd86a', '#ff9a3c', '#fff6c8'] };
 function fireShot(o) {
-  const s = { x: P.x, y: P.y - 8, t: .8, speed: 220, style: 'bolt', hit: [], ...o };
+  const s = { x: P.x, y: P.y - 8, t: .8, speed: 220, style: 'bolt', hit: [], by: Co.on ? Co.me : 0, ...o };
   shots.push(s); if (Co.on) Co.sendShot(s);
 }
 function looseWeapon(id, ang) {      // one attack with a bow or a staff, aimed at an angle
@@ -77,11 +77,22 @@ function shotHits(s, f) {
     if (!next) break; s.hit.push(next.id); zap(from, next); hurtFoe(next, Math.round(s.dmg * .7), Math.atan2(next.y - from.y, next.x - from.x), undefined, s.eff); from = next;
   }
 }
+function sendBlow(ang, arc, reach, dmg, eff) { if (Co.on) Co.sendBlow({ x: Math.round(P.x), y: Math.round(P.y - 6), ang, arc, reach, dmg, eff, col: item(held()).col || '#ffffff', by: Co.me }); }
+// in the arena a friend's shot can hit me, and my own stop when they reach a friend
+function arenaShot(s) {
+  if (s.ghost) {
+    if (Math.hypot(P.x - s.x, P.y - 7 - s.y) >= (s.burst ? 14 : 8) || downed > 0) return;
+    arenaStruck(s.dmg, s.x - s.dx * 8, s.y - s.dy * 8, s.by, s.eff);
+  } else if (!Object.values(Co.others).some(o => o.loc === 'arena' && Math.hypot(o.x - s.x, o.y - 7 - s.y) < 8)) return;
+  if (s.burst) burstAt(s.x, s.y, s.burst, s.col);
+  s.t = 0;
+}
 function updateShots(dt) {
   DASH.cool -= dt; CD.slam -= dt; CD.bolt -= dt;
   for (const s of shots) {
     s.t -= dt; s.x += s.dx * s.speed * dt; s.y += s.dy * s.speed * dt;
     if (s.style === 'bolt') fx.push({ x: s.x + rnd(-2, 2), y: s.y + rnd(-2, 2), vx: 0, vy: 0, g: 0, life: .16, t: 0, c: s.col ? (Math.random() < .3 ? '#ffffff' : s.col) : pickOf(SHOT_LOOK.bolt), s: s.burst ? 5 : 3 });
+    if (inArena() && Co.on && s.t > 0) arenaShot(s);
     const f = foes.find(f => !s.hit.includes(f.id) && Math.hypot(f.x - s.x, f.y - s.y) < FOES[f.type].r + 5);
     if (f) { s.hit.push(f.id); shotHits(s, f); if (s.burst || !s.pierce || s.hit.length > s.pierce) s.t = 0; }
     else if (solidAt(Math.floor(s.x / 16), Math.floor((s.y + 6) / 16))) { if (s.burst) shotHits(s); s.t = 0; }

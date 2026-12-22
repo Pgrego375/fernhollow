@@ -94,13 +94,13 @@ function titleButtons() {
   $('titleBtns').replaceChildren(...b);
 }
 function begin() {
-  title = false; ensureDelve(S); setCrew(S.players || 1); laySolidsHall(); if (isDungeon(S.loc) || S.loc === 'hall') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } rebuildHouse(); paused = false; $('title').hidden = true; $('hud').hidden = false; critters = []; spawnCritters(); spawnPeople(); fx = []; P.tool = null; P.path = null; FISHING = null; ART.icons = {}; P.sprites = personSprites(S.look); P.x = S.x; P.y = S.y; P.dir = S.dir; showSeason(); if (solidAt(Math.floor(P.x / 16), Math.floor((P.y - 1) / 16))) { P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; if (S.loc === 'out') { P.x = 11.5 * 16; P.y = 9.8 * 16; } } snapCamera(); UI.resetHud(); UI.hud(); if (cloudReady) { cloudReady(); cloudReady = null; } cloudSave = null; }
+  title = false; ensureDelve(S); setCrew(S.players || 1); laySolidsHall(); if (isDungeon(S.loc) || S.loc === 'hall' || S.loc === 'arena') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } rebuildHouse(); paused = false; $('title').hidden = true; $('hud').hidden = false; critters = []; spawnCritters(); spawnPeople(); fx = []; P.tool = null; P.path = null; FISHING = null; ART.icons = {}; P.sprites = personSprites(S.look); P.x = S.x; P.y = S.y; P.dir = S.dir; showSeason(); if (solidAt(Math.floor(P.x / 16), Math.floor((P.y - 1) / 16))) { P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; if (S.loc === 'out') { P.x = 11.5 * 16; P.y = 9.8 * 16; } } snapCamera(); UI.resetHud(); UI.hud(); if (cloudReady) { cloudReady(); cloudReady = null; } cloudSave = null; }
 // A shared farm: a new one, or the one saved on this device. Both go through the lobby.
 function hostNew(o, players) {
   setCrew(players); S = newState(o); S.players = players; S.crew = {}; scatter(); newJob(); clearPlot(); furnishWing(); rebuildHouse(); S.energy = S.maxEnergy; Co.openLobby(S);
 }
 function clearPlot() { const b = BUILDINGS[0]; for (let y = b.y - b.dy + 1; y <= b.y; y++) for (let x = b.x; x < b.x + b.w; x++) { delete S.obj[K(x, y)]; delete S.soil[K(x, y)]; } }
-function hostSaved() { const s = Save.readShared(); if (!s?.v) return; setCrew(s.players); S = migrate(s); S.begun = 1; if (isDungeon(S.loc) || S.loc === 'hall') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } Co.openLobby(S); }
+function hostSaved() { const s = Save.readShared(); if (!s?.v) return; setCrew(s.players); S = migrate(s); S.begun = 1; if (isDungeon(S.loc) || S.loc === 'hall' || S.loc === 'arena') { S.loc = 'out'; S.x = CAVE_AT[0] * 16 + 8; S.y = 3 * 16 + 12; } Co.openLobby(S); }
 function startNew(o) {
   UI.fade(() => {
     // A farm from another device can turn up while this one is being created: ask before replacing it.
