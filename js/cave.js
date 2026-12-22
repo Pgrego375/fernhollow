@@ -64,6 +64,7 @@ function totemSprite(kind, f) {
   return s.outline('#120c20', .6);
 }
 function foeSprite(kind, f) {
+  if (FOES[kind].human) return humanSprite(kind, f);
   if (['spider', 'dusk', 'tiny', 'brood', 'spitter'].includes(kind)) return spiderSprite(kind, f);
   if (['popper', 'puffer', 'cinder'].includes(kind)) return bombSprite(kind, f);
   if (kind === 'totem') return totemSprite(kind, f);
@@ -203,7 +204,7 @@ function paintCave(open, D) {
     if (gt.gate === 'phase') { R(X, Y, 16, 16, '#2a1418'); for (let i = 0; i < 9; i++) R(X + (hash(i, x, y) * 14 | 0), Y + (hash(y, i) * 15 | 0), 3, 1, i % 3 ? '#e8601c' : '#ffb838'); }
     if (gt.gate === 'slam') { if (gateShut(gt)) { putStone(g, 'brittle', 'big', y, X + 8, Y + 18); for (const [a, b, w, h] of [[7, -2, 2, 6], [5, 3, 4, 2], [5, 4, 2, 6], [6, 9, 6, 2], [10, 10, 2, 6]]) R(X + a, Y + b, w, h, '#140a08'); } else for (let i = 0; i < 3; i++) putStone(g, 'brittle', 'bit', i + y, X + 3 + i * 5, Y + 8 + hash(i, y) * 8); }
   }
-  for (let y = 3; y < CAVE_H - 2; y++) for (let x = 2; x < CAVE_W - 2; x++) if (!O(x, y) && O(x, y + 1) && hash(x, y, S.day) > .84) { g.drawImage(crystals(col), x * 16 - 2, y * 16 - 4); caveGlow.push([x * 16 + 8, y * 16 + 10, 34, CRYSTALS[col][2]]); }
+  for (let y = 3; y < CAVE_H - 2; y++) for (let x = 2; x < CAVE_W - 2; x++) if (theme !== 'hideout' && !O(x, y) && O(x, y + 1) && hash(x, y, S.day) > .84) { g.drawImage(crystals(col), x * 16 - 2, y * 16 - 4); caveGlow.push([x * 16 + 8, y * 16 + 10, 34, CRYSTALS[col][2]]); }
   const [dx, dy] = CAVE_DOOR; for (let i = 0; i < 5; i++) { R(dx * 16 - 6, dy * 16 + 1 + i * 3, 28, 3, ['#8a789c', '#a899b8', '#c5b8d0', '#e0d6e6', '#fff6e0'][i]); R(dx * 16 - 6, dy * 16 + 3 + i * 3, 28, 1, '#57496b'); }
   putStone(g, theme, 'mid', 1, dx * 16 - 14, dy * 16 + 17); putStone(g, theme, 'mid', 2, dx * 16 + 30, dy * 16 + 17);
   caveGlow.push([dx * 16 + 8, dy * 16 + 14, 70, '#ffe6b8']); caveImg = c;
@@ -233,6 +234,9 @@ function foeLoot(type) {      // what the person who struck the last blow gets
   else if (type === 'tyrant') { give('ember', 5); give('gem', 1); coins(300, 100); }
   else if (type === 'bat' || type === 'puffer') coins(12, 16);
   else if (type === 'slime' || type === 'squirt') { give('slimegel', 1 + (Math.random() * 2 | 0)); coins(10, 16); }
+  else if (type === 'warlord') { give('gem', 10); give('golemcore', 2); pay(8000); UI.toast('The Warlord is down. There was 8,000 gold in the strongroom.', 1); }
+  else if (type === 'heavy') { give('gem', 3); coins(900, 300); }
+  else if (FOES[type].human) coins(70, 70);
   else if (['beetle', 'wisp', 'cinder', 'totem'].includes(type)) { if (Math.random() < .8) give('ember'); coins(18, 26); }
   if (FOES[type].boss) { Sound.play('goal'); shake = .5; }
   checkGoal();
@@ -240,15 +244,15 @@ function foeLoot(type) {      // what the person who struck the last blow gets
 function hurtFoe(f, dmg, ang, by, eff) {
   if (by === undefined && Co.on && Co.foeOwner() !== Co.me) { fx.push({ num: String(dmg), x: f.x - 4, y: f.y - 16, vx: 0, vy: -22, g: 0, life: .7, t: 0 }); puff(f.x, f.y, ['#8fd06a', '#c7f08a'], 5); Sound.play('squish'); Co.sendHit(f, dmg, ang, eff); return; }
   const F = FOES[f.type]; afflict(f, eff, by); f.hp -= dmg; f.hit = .14; const k = F.boss || F.elite ? 40 : F.ai === 'turret' ? 0 : 150; f.vx = Math.cos(ang) * k; f.vy = Math.sin(ang) * k; f.kb = .16; if (f.st === 'idle' || (f.st === 'wind' && !F.boss && !F.elite && F.ai !== 'boom')) { f.st = 'chase'; f.t = .3; }
-  fx.push({ num: String(dmg), x: f.x - 4, y: f.y - 16, vx: 0, vy: -22, g: 0, life: .7, t: 0 }); puff(f.x, f.y, ['#8fd06a', '#c7f08a'], 5); Sound.play('squish');
+  fx.push({ num: String(dmg), x: f.x - 4, y: f.y - 16, vx: 0, vy: -22, g: 0, life: .7, t: 0 }); puff(f.x, f.y, F.human ? ['#ffffff', '#ffd86a'] : ['#8fd06a', '#c7f08a'], 5); Sound.play(F.human ? 'mine' : 'squish');
   if (f.hp > 0) return;
-  foes.splice(foes.indexOf(f), 1); puff(f.x, f.y, ['#8fd06a', '#5a3f7a', '#c7f08a'], F.boss ? 50 : 16, 48); if (f.id < 900) dun().dead.push(f.id);
+  foes.splice(foes.indexOf(f), 1); puff(f.x, f.y, F.human ? ['#d8c49a', '#8d8794', '#ffffff'] : ['#8fd06a', '#5a3f7a', '#c7f08a'], F.boss ? 50 : 16, 48); if (f.id < 900) dun().dead.push(f.id);
   if (F.split) for (let i = 0; i < 2; i++) spawn(F.split, f.x + (i ? 9 : -9), f.y, f);
   if (F.boss) {
     const first = !S.delve.beaten[S.loc]; dun().brood = S.day; S.delve.beaten[S.loc] = 1;
     if (f.type === 'brood') { S.stats.brood++; if (!S.key) { S.key = 1; UI.toast('She also dropped a heavy iron key. It fits the gate on the hill.', 1); } }
     if (first) abilityNews(S.loc);
-  } else if (f.type !== 'tiny' && f.type !== 'slimelet') S.stats.spiders++;
+  } else if (f.type !== 'tiny' && f.type !== 'slimelet' && !F.human) S.stats.spiders++;
   const half = Math.ceil(F.xp / 2);      // whoever struck last gets it all; everyone else on the floor gets half
   if (by === undefined) foeLoot(f.type); else { Co.sendLoot(by, f.type); gainXp(half); checkGoal(); }
   if (Co.on) Co.shareXp(half, by);
@@ -366,6 +370,7 @@ function drawWarnings(g, cx, cy) {      // drawn after the darkness, so they alw
 }
 function drawSlash(g) {
   if (SLASH.t > .2) return;
+  if (item(held()).kind === 'gun') { g.save(); g.translate(P.x + Math.cos(SLASH.ang) * 8, P.y - 8 + Math.sin(SLASH.ang) * 6); g.rotate(SLASH.ang); if (Math.cos(SLASH.ang) < 0) g.scale(1, -1); g.drawImage(icon(held()), -7, -9); if (SLASH.t < .05) { g.fillStyle = '#fff6c8'; g.fillRect(10, -4, 4, 4); } g.restore(); return; }
   if (item(held()).kind) { g.save(); g.translate(P.x + Math.cos(SLASH.ang) * 9, P.y - 8 + Math.sin(SLASH.ang) * 7); g.rotate(SLASH.ang + (item(held()).kind === 'bow' ? 0 : Math.PI / 4)); g.drawImage(icon(held()), -9, -9); g.restore(); return; }
   const t = SLASH.t / .2, w = held(), col = { sword1: '#e8e8f0', sword2: '#ffc48a', sword3: '#d8f0ff', sword4: '#c8a0ff', hammer: '#9fe8ee', emberblade: '#ff9a3c' }[w] || item(w).col || '#ffffff', cx = P.x, cy = P.y - 8;
   for (let i = 0; i < 26; i++) { const q = i / 25, a = SLASH.ang - 1.3 + 2.6 * q, on = q < t * 1.6 && q > t * 1.6 - .75; if (!on) continue; for (let r = 17; r < 27; r += 1) { const thick = Math.sin(q * Math.PI) * 6; if (r < 25 - thick) continue; g.globalAlpha = (1 - t) * .5 + .4; g.fillStyle = r > 24 ? '#ffffff' : col; g.fillRect(cx + Math.cos(a) * r | 0, cy + Math.sin(a) * r * .85 | 0, 2, 2); } } g.globalAlpha = 1;

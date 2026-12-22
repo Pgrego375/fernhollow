@@ -50,13 +50,13 @@ function fireShot(o) {
   shots.push(s); if (Co.on) Co.sendShot(s);
 }
 function looseWeapon(id, ang) {      // one attack with a bow or a staff, aimed at an angle
-  const w = item(id), n = w.spread || 1, arrow = w.kind === 'bow';
+  const w = item(id), n = w.pellets || w.spread || 1, arrow = w.kind === 'bow', gun = w.kind === 'gun';
   for (let i = 0; i < n; i++) {
-    const a = ang + (i - (n - 1) / 2) * .28;
-    fireShot({ dx: Math.cos(a), dy: Math.sin(a), w: id, dmg: Math.round(w.dmg * damageMul(id)), style: arrow ? 'arrow' : 'bolt', col: arrow ? w.wood : w.gem, speed: arrow ? 260 : w.burst ? 150 : 210,
-      t: arrow ? .75 : .85, pierce: w.pierce || 0, burst: w.burst || 0, chain: w.chain || 0, eff: w.venom || w.slow ? { venom: w.venom, slow: w.slow } : null });
+    const a = ang + (i - (n - 1) / 2) * (w.gap || .28) + (w.jitter ? rnd(-w.jitter, w.jitter) : 0);
+    fireShot({ dx: Math.cos(a), dy: Math.sin(a), w: id, dmg: Math.round(w.dmg * damageMul(id)), style: gun ? 'bullet' : arrow ? 'arrow' : 'bolt', col: gun ? '#ffd86a' : arrow ? w.wood : w.gem, speed: gun ? 420 : arrow ? 260 : w.burst ? 150 : 210,
+      t: w.life || (gun ? .5 : arrow ? .75 : .85), pierce: w.pierce || 0, burst: w.burst || 0, chain: w.chain || 0, eff: w.venom || w.slow ? { venom: w.venom, slow: w.slow } : null });
   }
-  Sound.play(arrow ? 'slash' : 'leap');
+  Sound.play(gun ? 'mine' : arrow ? 'slash' : 'leap');
 }
 function burstAt(x, y, r, col) {
   for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283; fx.push({ x, y, vx: Math.cos(a) * r * 3, vy: Math.sin(a) * r * 3, g: 0, life: .28, t: 0, c: i % 3 ? col : '#fff6c8', s: 3 }); }
@@ -100,7 +100,8 @@ function updateShots(dt) {
   shots = shots.filter(s => s.t > 0);
 }
 function drawShots(g, cx, cy) {
-  for (const s of shots) if (s.style === 'arrow') {
+  for (const s of shots) if (s.style === 'bullet') { const x = s.x - cx, y = s.y - cy; for (let i = 0; i < 6; i++) { g.fillStyle = i < 2 ? '#fff6c8' : '#ffb838'; g.fillRect(Math.round(x - s.dx * i), Math.round(y - s.dy * i), 2, 2); } }
+  else if (s.style === 'arrow') {
     const x = s.x - cx, y = s.y - cy;
     for (let i = 0; i < 11; i++) { g.fillStyle = i < 3 ? '#e8f0f8' : i > 8 ? s.col : '#d9b27a'; g.fillRect(Math.round(x - s.dx * i), Math.round(y - s.dy * i), 2, 2); }
   }

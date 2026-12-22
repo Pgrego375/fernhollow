@@ -363,6 +363,7 @@ function itemSprite(id) {
     else if (id === 'kale') s.blob([[6, 7, 4], [12, 7, 4], [9, 5, 4], [9, 10, 4]], P, 2, .35).rect(8, 11, 2, 6, '#d9efc4');
     return s.outline().canvas();
   }
+  if (typeof GUNS !== 'undefined' && (GUNS[id] || id === 'kevlar' || id === 'tactic')) return gunSprite(id);
   if (id === 'venom' || ARMS[id]) return armSprite(id);
   if (id.startsWith('sword')) {
     const l = +id[5], B = [['#8a7a6a', '#b5a48e', '#ddd0b8'], ['#96532f', '#cf7f45', '#f7bb80'], ['#7a8a9e', '#b4c4d4', '#f0f8ff'], ['#5a3f8a', '#a07ad8', '#e8d4ff']][l - 1];

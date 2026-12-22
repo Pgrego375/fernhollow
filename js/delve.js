@@ -9,7 +9,7 @@ const DUNGEONS = {
   cave4: { n: 'Warden’s Lair', boss: 'warden', door: 19, lair: 1, floor: ['#4c3050', '#5b3a60', '#6b4670', '#845a86'], face: ['#2a1630', '#3b2142', '#502e58', '#6a4072'], near: [], far: [], ores: [] }
 };
 const DOOR_COL = { cave: 'violet', cave2: 'teal', cave3: 'amber', cave4: 'rose' };
-const isDungeon = loc => loc === 'cave' || loc === 'cave2' || loc === 'cave3' || loc === 'cave4';
+const isDungeon = loc => loc === 'hideout' || loc === 'cave' || loc === 'cave2' || loc === 'cave3' || loc === 'cave4';
 const dun = () => S[S.loc];
 const prevOf = { cave2: 'cave', cave3: 'cave2', cave4: 'cave3' };
 const canEnter = id => !prevOf[id] || !!S.delve.beaten[prevOf[id]];
@@ -42,7 +42,7 @@ function gainXp(n) {
 const knows = a => ({ dash: !!S.delve.beaten.cave, slam: !!S.delve.beaten.cave2, phase: !!S.delve.beaten.cave3, strike: heroLevel() >= 4, bolt: heroLevel() >= 7 })[a];
 
 // ---------- abilities ----------
-const abilityNews = id => UI.toast({ cave: 'The brood mother dropped the key to the Flooded Mine, and you learned to dash (Shift). Dash across the crevice to reach it.', cave2: 'The Slime King dropped the key to Ember Depths, and you learned the ground slam (Q). It breaks cracked walls.', cave3: 'The golem dropped the last key. Your dash now passes through flames and blows. Something waits behind the fire.', cave4: 'You have beaten the Warden. There is nothing left in the dark that can stop you.' }[id], 1);
+const abilityNews = id => id !== 'hideout' && UI.toast({ cave: 'The brood mother dropped the key to the Flooded Mine, and you learned to dash (Shift). Dash across the crevice to reach it.', cave2: 'The Slime King dropped the key to Ember Depths, and you learned the ground slam (Q). It breaks cracked walls.', cave3: 'The golem dropped the last key. Your dash now passes through flames and blows. Something waits behind the fire.', cave4: 'You have beaten the Warden. There is nothing left in the dark that can stop you.' }[id], 1);
 // after a wall comes down or a chest is opened
 function refreshGates() {
   if (S.loc === 'hall') { laySolidsHall(); paintHall(); return; }
@@ -135,7 +135,7 @@ function paintHall() {
     rect(x0, top + 4, 64, h - 8, '#8f2f3a'); rect(x0, top + 6, 64, 2, '#ffd86a'); rect(x0, top + h - 8, 64, 2, '#ffd86a'); rect(x0 + 48, top + 4, 16, h - 8, 'rgba(10,4,18,.45)');
     for (const y of [top - 2, top + h + 2]) { rect(x0 + 40, y - 26, 6, 28, '#2a1f3d'); rect(x0 + 41, y - 25, 4, 26, '#8a5a35'); rect(x0 + 24, y - 24, 17, 13, '#2a1f3d'); rect(x0 + 25, y - 23, 16, 11, '#c8432f'); rect(x0 + 30, y - 20, 5, 5, '#ffd86a'); } }
 
-  for (const [id, d] of Object.entries(DUNGEONS)) {          // a doorway for each level, each in its own crystal
+  for (const [id, d] of Object.entries(DUNGEONS).filter(([, d]) => d.door !== undefined)) {          // a doorway for each level, each in its own crystal
     const x = d.door * 16 + 8, col = DOOR_COL[id];
     drawDoorway(g, x, col, canEnter(id)); g.drawImage(crystals(col), x - 10, -1);
   }
@@ -195,7 +195,7 @@ function gormPanel() {
   if (gormTab === 'weapons') list = [...WEAPONS.filter(w => !w.after || S.delve.beaten[w.after]).map(w => row(ic(w.id), item(w.id).n, [el('p', {}, `${item(w.id).d} Damage ${item(w.id).dmg}.`), price(w.need, w.cost)], btn(have(w.id) ? 'Owned' : 'Buy', again(() => { if (give(w.id)) pay(w.need, w.cost); }), '', have(w.id) || !afford(w.need, w.cost) || !room(w.id)))),
     ...[['seed_glowcap', 'cave', 60], ['seed_pepper', 'cave2', 90], ['seed_starfruit', 'cave3', 300]].filter(([, a]) => S.delve.beaten[a]).map(([id, , c]) => row(ic(id), item(id).n, [el('p', {}, item(id).d), price([], c)], btn('Buy', again(() => { if (give(id)) pay([], c); }), '', S.gold < c || !room(id))))];
   if (gormTab === 'forge') { const owned = [...WEAPONS, ...Object.keys(ARMS).map(id => ({ id }))].filter(w => have(w.id)); list = owned.length ? owned.map(w => { const lv = S.hero.forge[w.id] || 0, next = FORGE[lv]; return row(ic(w.id), `${item(w.id).n}${lv ? ' +' + lv : ''}`, next ? [el('p', {}, `Upgrade to +${lv + 1}: 15% more damage.`), price(next.need, next.cost)] : el('p', {}, 'As sharp as it will ever be.'), next && btn('Upgrade', again(() => { pay(next.need, next.cost); S.hero.forge[w.id] = lv + 1; }), '', !afford(next.need, next.cost))); }) : [el('p', {}, 'Bring me a weapon and I will make it better.')]; }
-  if (gormTab === 'armor') list = Object.entries(ARMORS).map(([id, a]) => { const own = S.hero.armors.includes(id), on = S.hero.armor === id; return row(ic(id), a.n, [el('p', {}, a.d), !own && price(a.need, a.cost)], own ? btn(on ? 'Wearing' : 'Wear', again(() => { S.hero.armor = id; }), '', on) : btn('Make', again(() => { pay(a.need, a.cost); S.hero.armors.push(id); S.hero.armor = id; }), '', !afford(a.need, a.cost))); });
+  if (gormTab === 'armor') list = Object.entries(ARMORS).filter(([, a]) => !a.isle).map(([id, a]) => { const own = S.hero.armors.includes(id), on = S.hero.armor === id; return row(ic(id), a.n, [el('p', {}, a.d), !own && price(a.need, a.cost)], own ? btn(on ? 'Wearing' : 'Wear', again(() => { S.hero.armor = id; }), '', on) : btn('Make', again(() => { pay(a.need, a.cost); S.hero.armors.push(id); S.hero.armor = id; }), '', !afford(a.need, a.cost))); });
   const lv = heroLevel();
   UI.panel('gorm', [el('div', { class: 'head' }, el('h2', {}, 'Gorm'), btn('Close', UI.close, 'alt')),
     el('p', {}, 'Steel for good coin and what you dig up. The keys to the deeper doors are with the things behind them.'),

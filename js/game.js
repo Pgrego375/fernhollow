@@ -16,7 +16,7 @@ function newState(opts) {
     name: opts.name, farm: opts.farm, look: opts.look, day: 1, time: DAY_START, gold: 300, energy: 120, maxEnergy: 120,
     bag: [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['seed_radish', 12], ['bread', 2], null, ...Array(BAG_SIZE - 8).fill(null)], sel: 0,
     tools: { hoe: 1, can: 1, axe: 1, pick: 1, rod: 1 }, obj: freshObjects(), soil: {}, animals: [], trough: 0, built: {}, people, ship: [], found: {}, weather: 'sun', tomorrow: 'sun',
-    v: 8, delve: newDelve(), hall: {}, cave2: newFloor(), cave3: newFloor(), cave4: newFloor(), hero: newHero(), grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
+    v: 8, delve: newDelve(), hall: {}, cave2: newFloor(), cave3: newFloor(), cave4: newFloor(), hideout: newFloor(), hero: newHero(), grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
     stats: { planted: 0, watered: 0, fish: 0, shipped: 0, cooked: 0, earned: 0, smelted: 0, spiders: 0, brood: 0, furnished: 0 }, done: [], job: null, jobDone: false, loc: 'out', x: 11.5 * 16, y: 9.8 * 16, dir: 0, at: Date.now()
   };
 }
@@ -76,6 +76,7 @@ function migrate(s) {
     s.delve = { keys: s.stats.brood || s.stats.spiders ? { cave: 1 } : {}, beaten: s.stats.brood ? { cave: 1 } : {}, cracked: 0 };
     s.hall = {}; s.cave2 = newFloor(); s.cave3 = newFloor(); s.hero = newHero(); if (s.loc === 'cave') s.loc = 'out'; s.v = 7; s.isNew = 7;
   }
+  s.hideout ||= newFloor(); if (s.loc === 'island') s.loc = 'out';
   if (s.v < 8) {      // the floors were redrawn: keep who has been beaten, lay the rooms out afresh
     s.cave = { ...newFloor(), brood: s.cave?.brood || 0 }; s.cave2 = { ...newFloor(), brood: s.cave2?.brood || 0 }; s.cave3 = { ...newFloor(), brood: s.cave3?.brood || 0 }; s.cave4 = newFloor(); s.hall = {};
     if (isDungeon(s.loc) || s.loc === 'hall' || s.loc === 'arena' || s.loc === 'race') s.loc = 'out'; s.v = 8; s.isNew ||= 8;
@@ -132,6 +133,8 @@ function intent(x, y) {
   if (S.loc === 'hall') return hallIntent(x, y, key, h);
   if (inArena()) return arenaIntent(x, y);
   if (S.loc === 'race') return null;
+  if (S.loc === 'island') return isleIntent(x, y);
+  if (out && onBoat(x, y)) return boatIntent();
   if (S.loc === 'grove') return groveIntent(x, y, key, h);
   if (PENS[S.loc]) {
     const d = penDoor(S.loc), id = S.loc;
@@ -205,7 +208,7 @@ function openGate() {
 }
 function caveIntent(x, y, key, h) {
   if (x === CAVE_SIGN.x && y === CAVE_SIGN.y) return { label: 'Read', far: 1, run: () => UI.sign(CAVE_SIGN) };
-  if (y >= CAVE_DOOR[1] && Math.abs(x - CAVE_DOOR[0]) <= 1) return { label: 'Leave', far: 1, auto: 1, run: () => travel('hall_' + S.loc) };
+  if (y >= CAVE_DOOR[1] && Math.abs(x - CAVE_DOOR[0]) <= 1) return { label: 'Leave', far: 1, auto: 1, run: () => travel(S.loc === 'hideout' ? 'island_cave' : 'hall_' + S.loc) };
   const chest = caveChests.find(c => c.x === x && c.y === y); if (chest) return S.delve.chests[S.loc + '-' + chest.gate] ? null : { label: 'Open', far: 1, run: () => openChest(chest) };
   const o = dun().obj[key]; if (!o) return null;
   if (o.t === 'web') return { label: 'Cut', far: 1, run: () => swing('cut', x, y, () => { delete dun().obj[key]; puff(x * 16 + 8, y * 16 + 8, ['#ffffff', '#cfc8de'], 10); Sound.play('till'); if (Math.random() < .45) give('silk'); }) };
@@ -344,7 +347,7 @@ function updateCreatures(dt) {
 
 // ---------- days ----------
 function travel(loc) {
-  Sound.play('door'); foes = []; shots = []; UI.fade(() => { if (inArena() && loc !== 'arena') leaveArena(); S.loc = loc; P.path = null; P.slow = 0; fx = []; Input.release(); if (loc === 'race') { enterRace(); } else if (loc === 'grove_car') { S.loc = 'grove'; P.x = (CAR_SPOT.x + 3) * 16; P.y = (CAR_SPOT.y + 1) * 16 + 4; P.dir = 3; } else if (loc === 'arena') enterArena(); else if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (isDungeon(loc)) { enterCave(loc); P.x = CAVE_DOOR[0] * 16 + 8; P.y = (CAVE_DOOR[1] - 1) * 16; P.dir = 1; if (!S.bag.some(b => b && item(b[0]).k === 'sword')) UI.toast('Something is moving in here. Gorm sells weapons.'); } else if (loc === 'hall' || loc.startsWith('hall_')) { const from = DUNGEONS[loc.slice(5)]; S.loc = 'hall'; paintHall(); P.x = from ? from.door * 16 + 8 : (HALL.exit + 1) * 16; P.y = from ? 4 * 16 + 12 : (HALL_H - 2) * 16 + 10; P.dir = from ? 0 : 1; if (loc === 'hall_arena') { P.x = (HALL_W - 2) * 16; P.y = 10 * 16 + 11; P.dir = 3; } } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
+  Sound.play('door'); foes = []; shots = []; UI.fade(() => { if (inArena() && loc !== 'arena') leaveArena(); S.loc = loc; P.path = null; P.slow = 0; fx = []; Input.release(); if (loc === 'island') { P.x = (ISLE.dock[0] + 1) * 16; P.y = 17 * 16 + 8; P.dir = 1; } else if (loc === 'island_cave') { S.loc = 'island'; P.x = (ISLE.door[0] + 1) * 16; P.y = (ISLE.door[1] + 2) * 16; P.dir = 0; } else if (loc === 'boat_home') { S.loc = 'out'; P.x = 39 * 16 + 4; P.y = 47 * 16 + 11; P.dir = 3; } else if (loc === 'race') { enterRace(); } else if (loc === 'grove_car') { S.loc = 'grove'; P.x = (CAR_SPOT.x + 3) * 16; P.y = (CAR_SPOT.y + 1) * 16 + 4; P.dir = 3; } else if (loc === 'arena') enterArena(); else if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (isDungeon(loc)) { enterCave(loc); P.x = CAVE_DOOR[0] * 16 + 8; P.y = (CAVE_DOOR[1] - 1) * 16; P.dir = 1; if (!S.bag.some(b => b && item(b[0]).k === 'sword')) UI.toast(loc === 'hideout' ? 'Voices ahead. You will want a gun. Sable sells them outside.' : 'Something is moving in here. Gorm sells weapons.'); } else if (loc === 'hall' || loc.startsWith('hall_')) { const from = DUNGEONS[loc.slice(5)]; S.loc = 'hall'; paintHall(); P.x = from ? from.door * 16 + 8 : (HALL.exit + 1) * 16; P.y = from ? 4 * 16 + 12 : (HALL_H - 2) * 16 + 10; P.dir = from ? 0 : 1; if (loc === 'hall_arena') { P.x = (HALL_W - 2) * 16; P.y = 10 * 16 + 11; P.dir = 3; } } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
 }
 function askSleep() { if (Co.on) return UI.ask('Go to bed? The day ends when everyone is asleep.', [['Sleep', () => Co.sleep(true)], ['Stay up']]); UI.ask('Go to bed? This ends the day and saves your farm.', [['Sleep', () => endDay(false)], ['Stay up']]); }
 function rollWeather(se) { return Math.random() < [.24, .16, .28, .4][se] ? (se === 3 ? 'snow' : 'rain') : 'sun'; }
@@ -516,6 +519,7 @@ function update(dt) {
   move(dt); updateRace(dt); updateCombat(dt); if (paused) return; if (!Co.on) updateCreatures(dt); else Co.smooth(dt);
   if (P.tool) { P.tool.t += dt; if (!P.tool.done && P.tool.t > .16) { P.tool.done = true; P.tool.fn(); } if (P.tool.t > .3) P.tool = null; }
   if (FISHING) updateFishing(dt);
+  else if (Input.hold && swordHeld()?.auto && (isDungeon(S.loc) || inArena())) slash();
   else if (Input.hold && !P.tool && !Input.pointer && !swordHeld()) { repeatT += dt; if (repeatT > .34) { const t = target(); if (t.it && ['Till', 'Water', 'Plant', 'Harvest', 'Chop', 'Mine', 'Cut', 'Pick', 'Place'].includes(t.it.label)) { t.it.run(); repeatT = .2; } } } else repeatT = 0;
   // drifting leaves, petals, butterflies and fireflies
   if (S.loc === 'out' && (ambient -= dt) < 0) { ambient = .35; const se = season(), n = S.time > 1200; const x = cam.x + rnd(0, view.w), y = cam.y + rnd(-10, view.h);

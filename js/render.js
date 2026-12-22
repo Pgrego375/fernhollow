@@ -42,6 +42,7 @@ function ambientLight() {
   if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : S.loc === 'cave3' ? '#77484a' : '#6a3c68';
   if (S.loc === 'hall') return '#8a80b4';
   if (S.loc === 'arena') return '#fff0dc';
+  if (S.loc === 'hideout') return '#6c7060';
   if (S.loc === 'race') return '#ffffff';
   if (S.loc === 'house') return mix('#ffffff', '#a391bd', clamp((S.time - 1080) / 150, 0, 1));
   let c = TINT[TINT.length - 1][1]; for (let i = 1; i < TINT.length; i++) if (S.time < TINT[i][0]) { const [a, x] = TINT[i - 1], [b, y] = TINT[i]; c = mix(x, y, clamp((S.time - a) / (b - a), 0, 1)); break; }
@@ -56,9 +57,10 @@ function render() {
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
   const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = isDungeon(S.loc), hall = S.loc === 'hall', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
   g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = cave ? '#1c1430' : '#2a2138'; g.fillRect(0, 0, vw, vh);
-  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : inArena() ? paintArena() : S.loc === 'race' ? paintTrack() : houseImg, 0, 0);
+  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : inArena() ? paintArena() : S.loc === 'race' ? paintTrack() : S.loc === 'island' ? paintIsland() : houseImg, 0, 0);
   const lights = [], list = [], add = (y, f) => list.push([y, f]), sh = (w, x, y) => { const s = ART.shadow[w]; g.drawImage(s, Math.round(x - w / 2), Math.round(y - s.height / 2)); };
   const lamp = clamp((S.time - 1110) / 130, 0, 1), night = lamp > 0;
+  if (out && !S.boat) labels.push({ x: 42 * 16, y: 47 * 16 - 10, text: `${BOAT_PRICE.toLocaleString('en-US')} g` });
   if (out) {
     const x0 = Math.max(0, (cx >> 4) - 2), x1 = Math.min(W - 1, (cx + vw >> 4) + 2), y0 = Math.max(0, (cy >> 4) - 1), y1 = Math.min(H - 1, (cy + vh >> 4) + 4);
     // moving water highlights
@@ -133,6 +135,11 @@ function render() {
     living(S.loc).forEach((a, i) => labels.push({ x: 32 + i * 32, y: i % 2 ? 42 : 27, text: a.name }));      // two heights so long names fit
     add(PEN_BOARD_Y * 16 + 13, () => g.drawImage(ART.board, (d + 1) * 16 - (ART.board.width >> 1), PEN_BOARD_Y * 16 + 15 - ART.board.height));
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
+  } else if (S.loc === 'island') {
+    const kx = ISLE.stall[0] * 16 + 8, ky = ISLE.stall[1] * 16 + 2, sable = ART.sable ||= personSprites({ skin: '#8a5a40', hair: '#2a2030', style: 'short', shirt: '#3f5236', pants: '#2f2a3a', hat: 'none' });
+    add(ky - 14, () => g.drawImage(sable[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 30, text: 'Sable' });
+    labels.push({ x: (ISLE.door[0] + 1) * 16, y: 2 * 16, text: 'Hideout' });
+    add((ISLE.boat[1] + 1) * 16, () => g.drawImage(ART.boat, ISLE.boat[0] * 16 - 2, ISLE.boat[1] * 16 - 2 + Math.round(Math.sin(T * 2))));
   } else if (S.loc === 'race') {
     drawRacers(g, add, labels); labels.push({ x: cx + vw / 2, y: cy + vh * .2, text: raceTitle() });
   } else if (inArena()) {
@@ -142,7 +149,7 @@ function render() {
     labels.push({ x: (HALL_W - 2) * 16, y: HALL_ARENA[0] * 16, text: 'Arena' }); lights.push([(HALL_W - 1) * 16, 10 * 16, 40, '#ff9a5a']);
     const keeper = ART.gorm ||= personSprites(GORM_LOOK), kx = HALL.keeper[0] * 16 + 8, ky = HALL.keeper[1] * 16 + 14;
     add(ky, () => g.drawImage(keeper[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 29, text: 'Gorm' }); lights.push([kx, ky - 8, 80, '#ffc87a']);
-    for (const [id, d] of Object.entries(DUNGEONS)) { lights.push([d.door * 16 + 8, 34, 46, CRYSTALS[DOOR_COL[id]][2]]); }
+    for (const [id, d] of Object.entries(DUNGEONS).filter(([, d]) => d.door !== undefined)) { lights.push([d.door * 16 + 8, 34, 46, CRYSTALS[DOOR_COL[id]][2]]); }
     for (const [x, y] of HALL.flame) { add(y * 16 + 8, () => drawFlame(g, x * 16 + 5, y * 16 + 9, x + y * 3)); add(y * 16 + 16, () => drawFlame(g, x * 16 + 11, y * 16 + 17, y * 5)); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
     BRAZIERS.forEach(([x, y], i) => { add(y + 2, () => drawFlame(g, x, y - 2, i * 3, .66)); lights.push([x, y - 12, 52, '#ff9a3c']); });
     lights.push([P.x, P.y - 8, 90, '#ffd9a0']);

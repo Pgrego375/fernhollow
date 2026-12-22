@@ -3,7 +3,7 @@
 // Everyone runs the game themselves. Ten times a second each one sends what they changed on the
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
-  const VERSION = 16;      // bump with every release, together with the ?v= numbers in index.html
+  const VERSION = 17;      // bump with every release, together with the ?v= numbers in index.html
   const C = { VERSION, on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
   const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
@@ -257,7 +257,7 @@ const Co = (() => {
   }
   C.knockedOut = () => {       // spiders: you are carried home, and the day carries on for everyone
     const lost = Math.min(100, Math.floor(S.gold * .05)); S.gold -= lost; S.hp = 60; flush();
-    travel('house'); setTimeout(() => UI.toast(`The spiders got the better of you, and someone carried you home${lost ? `. ${lost} gold went missing on the way` : ''}.`), 500);
+    travel('house'); setTimeout(() => UI.toast(`They got the better of you, and someone carried you home${lost ? `. ${lost} gold went missing on the way` : ''}.`), 500);
   };
 
   // ---------- seeing each other ----------
