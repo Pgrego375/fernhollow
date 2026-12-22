@@ -16,7 +16,7 @@ function newState(opts) {
     name: opts.name, farm: opts.farm, look: opts.look, day: 1, time: DAY_START, gold: 300, energy: 120, maxEnergy: 120,
     bag: [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['seed_radish', 12], ['bread', 2], null, ...Array(BAG_SIZE - 8).fill(null)], sel: 0,
     tools: { hoe: 1, can: 1, axe: 1, pick: 1, rod: 1 }, obj: freshObjects(), soil: {}, animals: [], trough: 0, built: {}, people, ship: [], found: {}, weather: 'sun', tomorrow: 'sun',
-    v: 3, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
+    v: 4, hill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
     stats: { planted: 0, watered: 0, fish: 0, shipped: 0, cooked: 0, earned: 0, smelted: 0, spiders: 0, brood: 0, furnished: 0 }, done: [], job: null, jobDone: false, loc: 'out', x: 11.5 * 16, y: 9.8 * 16, dir: 0, at: Date.now()
   };
 }
@@ -41,6 +41,11 @@ function migrate(s) {
     for (const k in s.soil) { const [x, y] = k.split(',').map(Number); if (onCaveRoute(x, y) || LOCS.out.solid[y * W + x]) { const c = s.soil[k].c; if (c) { const id = 'seed_' + c.id, q = s.bag.find(b => b && b[0] === id), i = s.bag.indexOf(null); if (q) q[1]++; else if (i >= 0) s.bag[i] = [id, 1]; } delete s.soil[k]; } }
     for (const k in s.obj) { const [x, y] = k.split(',').map(Number); if (LOCS.out.solid[y * W + x]) delete s.obj[k]; }
     s.v = 3; s.isNew = 3;
+  }
+  if (s.v < 4) {
+    // The quarry moved to the top of a locked hill. Anyone who already beat the brood mother has the key.
+    for (const k in s.obj) { const [x, y] = k.split(',').map(Number); if (onHill(x, y) || isSignTile(x, y) || LOCS.out.solid[y * W + x]) delete s.obj[k]; }
+    s.hill = {}; fillQuarry(s.hill); s.key = s.stats.brood > 0 ? 1 : 0; s.gate = 0; s.v = 4; s.isNew = 4;
   }
   for (const id in PEOPLE) s.people[id] ||= { pts: 0, met: false, talked: false, gifted: false };
   if (s.loc === 'out') { const x = Math.floor(s.x / 16), y = Math.floor((s.y - 1) / 16); if (LOCS.out.solid[y * W + x]) { s.x = 11.5 * 16; s.y = 9.8 * 16; } }
@@ -88,6 +93,10 @@ const animalPos = a => critters.find(c => c.a === a);
 function intent(x, y) {
   const key = K(x, y), out = S.loc === 'out', h = held(), hi = h && item(h);
   if (S.loc === 'cave') return caveIntent(x, y, key, h);
+  if (S.loc === 'hill') {
+    if (y >= HILL_H - 2 && (x === HILL_STAIRS || x === HILL_STAIRS + 1)) return { label: 'Go down', far: 1, run: () => travel('gate') };
+    const o = S.hill[key]; return o && ORES.includes(o.t) && h === 'pick' ? { label: 'Mine', far: 1, run: () => hit(x, y, o) } : null;
+  }
   if (!out) {
     if (x === DOOR_X && y >= houseDims().h - 1) return { label: 'Go out', far: 1, run: () => travel('out') };
     const f = furnitureAt(x, y), use = f && FURNITURE[f.id].use; if (!use) return null;
@@ -111,6 +120,8 @@ function intent(x, y) {
     return { label: 'Knock', far: 1, run: () => { const open = S.time >= 480 && S.time < 1260; if (!open) { UI.toast(`Nobody answers. ${PEOPLE[b.owner].n} is around from 8 AM to 9 PM.`); Sound.play('no'); } else if (PEOPLE[b.owner].shop) UI.open('shop', b.owner); else UI.talk(b.owner); } };
   }
   const p = PROPS.find(p => p.x === x && p.y === y);
+  if (p?.t === 'sign') return { label: 'Read', far: 1, run: () => UI.sign(SIGNS.find(s => s.x === x && s.y === y)) };
+  if (y === 3 && (x === GATE_X || x === GATE_X + 1)) return { label: S.gate ? 'Go up' : S.key ? 'Unlock' : 'Locked', far: 1, run: openGate };
   if (p?.t === 'cave') return { label: 'Enter', far: 1, run: () => travel('cave') };
   if (p?.t.startsWith('well')) return { label: 'Refill', far: 1, run: refill };
   if (p?.t === 'bin') return { label: 'Sell', far: 1, run: () => UI.open('ship') };
@@ -143,7 +154,13 @@ function intent(x, y) {
   return null;
 }
 const ORES = ['rock', 'copper', 'gem', 'coal', 'iron'];
+function openGate() {
+  if (S.gate) return travel('hill');
+  if (!S.key) { UI.toast('The door is locked. Something in the cave holds the key.'); Sound.play('no'); return; }
+  S.gate = 1; Sound.play('goal'); UI.toast('The key turns. The way up to the quarry is open.', 1); UI.dirty();
+}
 function caveIntent(x, y, key, h) {
+  if (x === CAVE_SIGN.x && y === CAVE_SIGN.y) return { label: 'Read', far: 1, run: () => UI.sign(CAVE_SIGN) };
   if (y >= CAVE_DOOR[1] && Math.abs(x - CAVE_DOOR[0]) <= 1) return { label: 'Leave', far: 1, run: () => travel('quarry') };
   const o = S.cave.obj[key]; if (!o) return null;
   if (o.t === 'web') return { label: 'Cut', far: 1, run: () => swing('cut', x, y, () => { delete S.cave.obj[key]; puff(x * 16 + 8, y * 16 + 8, ['#ffffff', '#cfc8de'], 10); Sound.play('till'); if (Math.random() < .45) give('silk'); }) };
@@ -280,13 +297,17 @@ function updateCreatures(dt) {
 
 // ---------- days ----------
 function travel(loc) {
-  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (loc === 'cave') { enterCave(); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && b[0].startsWith('sword'))) UI.toast('Something is moving in here. Sunniva sells swords.'); } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
+  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (loc === 'cave') { enterCave(); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && b[0].startsWith('sword'))) UI.toast('Something is moving in here. Sunniva sells swords.'); } else if (loc === 'hill') { P.x = (HILL_STAIRS + 1) * 16; P.y = 15 * 16; P.dir = 1; } else if (loc === 'gate') { S.loc = 'out'; P.x = (GATE_X + 1) * 16; P.y = 4 * 16 + 11; P.dir = 0; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
 }
 function askSleep() { if (Co.on) return UI.ask('Go to bed? The day ends when everyone is asleep.', [['Sleep', () => Co.sleep(true)], ['Stay up']]); UI.ask('Go to bed? This ends the day and saves your farm.', [['Sleep', () => endDay(false)], ['Stay up']]); }
 function rollWeather(se) { return Math.random() < [.24, .16, .28, .4][se] ? (se === 3 ? 'snow' : 'rain') : 'sun'; }
 function newJob() {
   const se = season(), pool = [...Object.keys(CROPS).filter(c => CROPS[c].seasons.includes(se) && dayOf() > CROPS[c].days), ...FORAGE[se], ...Object.keys(FISH).filter(f => FISH[f].s.includes(se) && !FISH[f].rare && !FISH[f].rain), 'wood', 'stone', 'copper'];
   const id = pickOf(pool), bulk = id === 'wood' || id === 'stone', n = bulk ? 15 : 1 + (Math.random() * 3 | 0); S.job = { id, n, who: pickOf(Object.keys(PEOPLE)), pay: Math.round((item(id).p * n * 1.8 + 60) / 10) * 10 }; S.jobDone = false;
+}
+function fillQuarry(hill) {
+  let rocks = Object.values(hill).filter(o => ORES.includes(o.t)).length;
+  for (let i = 0; i < 200 && rocks < 30; i++) { const x = QUARRY.x0 + Math.random() * (QUARRY.x1 - QUARRY.x0 + 1) | 0, y = QUARRY.y0 + Math.random() * (QUARRY.y1 - QUARRY.y0 + 1) | 0; if (hill[K(x, y)] || x === HILL_STAIRS || x === HILL_STAIRS + 1) continue; const r = Math.random(); hill[K(x, y)] = r < .06 ? { t: 'gem', hp: 5 } : r < .42 ? { t: 'copper', hp: 4 } : r < .64 ? { t: 'coal', hp: 3 } : { t: 'rock', v: 0, hp: 3 }; rocks++; }
 }
 function scatter() {      // forage, quarry and stray weeds
   const se = season(); let n = 0;
@@ -295,8 +316,7 @@ function scatter() {      // forage, quarry and stray weeds
     const beach = Math.random() < .25, x = 3 + Math.random() * (beach ? 60 : 38) | 0, y = beach ? 45 + Math.random() * 4 | 0 : 31 + Math.random() * 13 | 0, g = ground(x, y);
     if (S.obj[K(x, y)] || LOCS.out.solid[y * W + x] || g !== (beach ? G_SAND : G_GRASS)) continue; S.obj[K(x, y)] = { t: 'forage', id: beach ? 'shell' : pickOf(FORAGE[se]) }; n++;
   }
-  let rocks = 0; for (const k in S.obj) { const [x, y] = k.split(',').map(Number); if (x >= QUARRY.x0 && y <= QUARRY.y1 && ORES.includes(S.obj[k].t)) rocks++; }
-  for (let i = 0; i < 120 && rocks < 20; i++) { const x = QUARRY.x0 + Math.random() * 15 | 0, y = QUARRY.y0 + Math.random() * 4 | 0; if (S.obj[K(x, y)] || x === 60 || x === 61) continue; const r = Math.random(); S.obj[K(x, y)] = r < .05 ? { t: 'gem', hp: 5 } : r < .4 ? { t: 'copper', hp: 4 } : r < .62 ? { t: 'coal', hp: 3 } : { t: 'rock', v: 0, hp: 3 }; rocks++; }
+  fillQuarry(S.hill);
 }
 // A few bushes, young trees and rocks turn up around the house over time, never more than a dozen.
 const YARD = { x0: 3, y0: 5, x1: 19, y1: 24 };
@@ -381,6 +401,7 @@ function move(dt) {
   if (P.path && Math.hypot(P.x - ox, P.y - oy) < sp * .2) { if ((P.stuck = (P.stuck || 0) + dt) > .4) { P.path = null; P.goal = null; P.stuck = 0; } } else P.stuck = 0;
   const before = Math.floor(P.anim); P.anim += dt * 8 * Math.min(1, len + .2); if (Math.floor(P.anim) !== before && Math.floor(P.anim) % 2) Sound.play('step');
   if (S.loc === 'house' && P.y > (houseDims().h - .65) * 16) travel('out');
+  if (S.loc === 'hill' && P.y > (HILL_H - .65) * 16) travel('gate');
 }
 function target() {      // the tile the action button works on
   const [a, b] = DIR[P.dir], fx = Math.floor((P.x + a * 13) / 16), fy = Math.floor((P.y - 3 + b * 13) / 16), px = Math.floor(P.x / 16), py = Math.floor((P.y - 2) / 16);
@@ -406,6 +427,8 @@ function tapWorld(wx, wy) {
   const cr = critterAt(wx, wy); if (cr && (needsPet(cr) || cr.a?.ready) && held() !== 'rod') { x = Math.floor(cr.x / 16); y = Math.floor((cr.y - 4) / 16); it = intent(x, y); cr.wait = 6; cr.to = null; }
   if (S.loc === 'out' && wy < 46 && wx > (CAVE_AT[0] - 2) * 16 && wx < (CAVE_AT[0] + 3) * 16 + 16 && y < 3) { x = CAVE_AT[0]; y = CAVE_AT[1]; it = intent(x, y); }
   if (S.loc === 'out' && !it?.far && x >= 17 && x <= 18 && y >= 8 && y <= 9) { y = 10; it = intent(x, y); }
+  if (S.loc === 'out' && !it?.far && isSignTile(x, y + 1)) { y++; it = intent(x, y); }
+  if (S.loc === 'out' && y < 3 && (x === GATE_X || x === GATE_X + 1)) { y = 3; it = intent(x, y); }
   if (S.loc === 'house' && !it) { const f = S.home.items.filter(f => kindOf(f.id) === 'floor' && FURNITURE[f.id].use).find(f => { const b = boxOf(f); return wx > b.x && wx < b.x + b.im.width && wy > b.y && wy < b.b; }); if (f) { x = f.x; y = f.y + FURNITURE[f.id].h - 1; it = intent(x, y); } }
   if (!it?.far && S.loc === 'out') { const b = BUILDINGS.find(b => wx > b.x * 16 && wx < (b.x + b.w) * 16 && wy < (b.y + 1) * 16 && wy > (b.y + 1) * 16 - 72 && x !== b.door); if (b) { x = b.door; y = b.y; it = intent(x, y); } }
   if (!it?.far) for (let d = 1; d < 3; d++) { const o = objAt(x, y + d), q = o && (o.t === 'tree' && o.g >= 2 || d === 1 && o.t !== 'slab') && intent(x, y + d); if (q?.far) { y += d; it = q; break; } }

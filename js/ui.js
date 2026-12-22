@@ -29,8 +29,6 @@ const UI = (() => {
     const e = Math.ceil(S.energy); if (cache.e !== e) { cache.e = e; const m = $('energy'); m.firstElementChild.style.width = S.energy / S.maxEnergy * 100 + '%'; m.lastElementChild.textContent = `Energy ${e}`; m.className = e < 25 ? 'low' : ''; m.setAttribute('aria-valuenow', e); m.setAttribute('aria-valuemax', S.maxEnergy); }
     const hv = S.loc === 'cave' || S.hp < 99.5, hp = Math.ceil(S.hp); if (cache.hv !== hv) { cache.hv = hv; $('health').hidden = !hv; $('hud').classList.toggle('hurt', hv); } if (cache.hp !== hp) { cache.hp = hp; const m = $('health'); m.firstElementChild.style.width = hp + '%'; m.lastElementChild.textContent = `Health ${hp}`; m.setAttribute('aria-valuenow', hp); }
     const dv = S.loc !== 'house'; if (cache.dv !== dv) { cache.dv = dv; $('decorBtn').hidden = dv; }
-    const sign = S.loc === 'out' ? SIGNS.find(s => Math.hypot(s.x * 16 + 8 - P.x, s.y * 16 + 10 - P.y) < 30) : S.loc === 'cave' && Math.hypot(CAVE_SIGN.x * 16 + 8 - P.x, CAVE_SIGN.y * 16 + 10 - P.y) < 52 ? CAVE_SIGN : null;
-    const said = sign && !DECOR.on ? sign.t + (document.body.classList.contains('touch') ? sign.m : sign.k) : ''; if (cache.sign !== said) { cache.sign = said; $('signTip').hidden = !said; if (said) $('signTip').replaceChildren(el('b', {}, sign.t), document.body.classList.contains('touch') ? sign.m : sign.k); }
     const g = goalNow(); $('goal').hidden = !g; if (g) { set('goalText', g.t); set('goalNum', `${Math.min(g.of, g.at(S)).toLocaleString('en-US')} of ${g.of.toLocaleString('en-US')}`); }
     if (hotDirty) { hotDirty = false; $('hotbar').replaceChildren(...S.bag.slice(0, HOTBAR).map((s, i) => slotEl(s, i, i === S.sel, select))); }
     if (document.body.classList.contains('touch')) { const f = FISHING, l = f ? { fly: 'Reel in', wait: 'Reel in', bite: 'Hook it!', reel: 'Hold' }[f.st] : target().it?.label || (swordHeld() ? 'Slash' : ''); if (cache.act !== l) { cache.act = l; $('act').firstElementChild.textContent = l || 'Use'; $('act').className = l ? '' : 'idle'; } }
@@ -95,7 +93,7 @@ const UI = (() => {
       const put = (from, to, i) => { const s = from[i]; if (!s) return; const t = to.find(q => q && q[0] === s[0]); if (t) t[1] += s[1]; else { const f = to.indexOf(null); if (f < 0) { toast('There is no room.'); Sound.play('no'); return; } to[f] = s; } from[i] = null; Sound.play('plant'); hotDirty = true; redraw(); };
       return [head('Storage chest'), el('p', {}, 'Tap a stack to move it across.'), el('h3', {}, 'In the chest'), el('div', { class: 'grid bag plain' }, S.chest.map((s, i) => slotEl(s, i, false, () => put(S.chest, S.bag, i)))), el('h3', {}, 'Your bag'), el('div', { class: 'grid bag' }, S.bag.map((s, i) => slotEl(s, i, false, () => put(S.bag, S.chest, i))))];
     },
-    news: () => [head('What’s new', 'Play'), el('p', {}, 'Your farm came along safely. Here is what changed while you were away.'), el('div', { class: 'list' }, [['hoe', 'A new look', 'Press Dress at your wardrobe, or visit the character screen, for new hair, hats and outfits.'], ['seed_radish', 'Longer seasons', 'Each season now lasts 30 days. The calendar is in the menu.'], ['sword2', 'The cave has moved', 'Follow the gravel path up past your barn. Swords now take a moment between swings.'], ['wood', 'Signs', 'Wooden signs explain the controls where you need them.']].map(([i, t, d]) => el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(i), el('div', {}, el('b', {}, t), el('p', {}, d)))))],
+    news: () => [head('What’s new', 'Play'), el('p', {}, 'Your farm came along safely. Here is what changed while you were away.'), el('div', { class: 'list' }, [['pick', 'The quarry is up the hill', S.key ? 'Stairs north of the village square lead to it. You beat the brood mother, so you already have the key to the door.' : 'Stairs north of the village square lead to it, behind a locked door. The brood mother in the cave has the key. The cave has copper, coal and iron meanwhile.'], ['sword2', 'The cave', 'It is past your barn, up the gravel path. Swords take a moment between swings.'], ['wood', 'Signs', 'Click or tap a wooden sign to read it.'], ['seed_radish', 'Longer seasons', 'Each season lasts 30 days. The calendar is in the menu.']].map(([i, t, d]) => el('div', { class: 'item', style: 'grid-template-columns:auto 1fr' }, ic(i), el('div', {}, el('b', {}, t), el('p', {}, d)))))],
     win: () => [head('Fernhollow is home', 'Keep playing'), el('p', {}, `${S.name}, a year ago nobody lit the lamps out here. Now there is smoke from your chimney, your jam in Odette’s window and six people who wave when you cross the bridge.`), el('p', {}, 'You finished every goal in the journal. The farm goes on for as long as you like: fill the Finds page, catch the moon koi, or plant one more field.')]
   };
   // Maren's shop
@@ -164,6 +162,11 @@ const UI = (() => {
     show([el('div', { class: 'head' }, el('h2', {}, `${SEASONS[season()]} ${dayOf()}, year ${year()}`)), sold.length ? [el('h3', {}, 'Sold overnight'), ...sold.map(([id, n, v]) => el('div', { class: 'sum' }, el('span', {}, `${item(id).n} x${n}`), el('span', { class: 'price' }, money(v)))), el('div', { class: 'sum total' }, el('span', {}, 'Total'), el('span', { class: 'price' }, money(total)))] : null, notes.map(n => el('p', {}, n)), g && el('p', {}, el('b', {}, 'Next: '), `${g.t}. ${g.hint}`), el('div', { class: 'choices' }, btn('Start the day', close))]);
   }
 
+  // ----- signs -----
+  function sign(s) {
+    const touch = document.body.classList.contains('touch');
+    custom('sign', [head(s.t), el('div', {}, (s.parts || [s]).map(p => [s.parts && el('h3', {}, p.t), el('p', {}, touch ? p.m : p.k)]))]);
+  }
   // ----- developer commands: press * on a keyboard. There is no button for this. -----
   let devSaid = '';
   function dev() {
@@ -180,7 +183,7 @@ const UI = (() => {
       el('h3', {}, 'Shortcuts'), el('div', { class: 'choices' },
         btn('All resources x50', () => { const full = RES.filter(id => !give(id, 50, true)); done(full.length ? 'Your bag filled up. Store something and try again.' : 'Resources added.'); }),
         btn('Best tools', () => { for (const t in S.tools) S.tools[t] = 3; S.water = canHolds(); done('All tools are iron.'); }),
-        btn('Best sword', () => got('sword4', 1)), btn('Full energy and health', () => { S.energy = S.maxEnergy; S.hp = 100; S.water = canHolds(); done('Topped up.'); }),
+        btn('Best sword', () => got('sword4', 1)), btn('Quarry key', () => { S.key = 1; done('You have the key to the hill door.'); }), btn('Full energy and health', () => { S.energy = S.maxEnergy; S.hp = 100; S.water = canHolds(); done('Topped up.'); }),
         btn('Grow all crops', () => { for (const k in S.soil) { const c = S.soil[k].c; if (c) c.a = CROPS[c.id].days; } done('Crops are ripe.'); }),
         btn('Animals ready', () => { for (const a of S.animals) a.ready = true; done('Animals have something for you.'); }),
         btn('Next day', () => jump(1)), btn('Next season', () => jump(DAYS_PER_SEASON - dayOf() + 1)))]);
@@ -224,5 +227,5 @@ const UI = (() => {
   }
   function letter() { current = 'letter'; show([el('h2', {}, 'A letter on the table'), el('p', {}, `Dear ${S.name},`), el('p', {}, 'The old farm is yours now. The roof is sound, the coop is not, and the field has gone wild, but the soil remembers what to do.'), el('p', {}, 'I left you tools, 12 packets of radish seed and a loaf of bread. Till a little, water it every day, and sell what you grow in the box beside the house.'), el('p', {}, 'Go and meet the village when you can. They are better company than they first let on.'), el('p', {}, 'With love, your great-aunt Wren'), el('div', { class: 'choices' }, btn('Go outside', () => { close(); toast('Read the wooden signs to learn the ropes.'); }))]); }
 
-  return { dev, panel: custom, together, join, waiting, refresh, decor, dress: () => create(S.look), open, close, talk, ask, toast, fade, hud, select, morning, create, letter, dirty() { hotDirty = true; }, get isOpen() { return !shade.hidden; }, get view() { return current; }, resetHud() { cache = {}; hotDirty = true; } };
+  return { sign, dev, panel: custom, together, join, waiting, refresh, decor, dress: () => create(S.look), open, close, talk, ask, toast, fade, hud, select, morning, create, letter, dirty() { hotDirty = true; }, get isOpen() { return !shade.hidden; }, get view() { return current; }, resetHud() { cache = {}; hotDirty = true; } };
 })();

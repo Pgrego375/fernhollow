@@ -483,6 +483,13 @@ function buildStatic() {
     const goods = v ? [['#6fa8c9', '#a4d4e6'], ['#e8a83a', '#ffe08a'], ['#8a62ad', '#c9b2ea']] : [['#c0394f', '#ff8a90'], ['#e8702c', '#ffb45c'], ['#4f9a5a', '#a9dc74']];
     goods.forEach(([c, l], i) => { const x = 5 + i * 10; s.rect(x, 25, 8, 3, '#8a5a35').ell(x + 2.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 5.5, 24, 2.4, 2.4, [c, c, l]).ell(x + 4, 21.5, 2.4, 2.4, [c, c, l]); });
   }));
+  ART.gate = [0, 1].map(open => mk(32, 34, s => {
+    s.rect(0, 6, 32, 28, ROCK[2]).rect(2, 2, 28, 6, ROCK[2]).rect(5, 0, 22, 4, ROCK[3]).rect(0, 6, 2, 28, ROCK[3]).rect(30, 6, 2, 28, ROCK[0]);
+    for (let y = 9; y < 34; y += 6) s.rect(0, y, 4, 1, ROCK[0]).rect(28, y, 4, 1, ROCK[0]);
+    s.rect(4, 6, 24, 28, '#241a2c');
+    if (open) s.rect(4, 6, 4, 28, WOOD[1]).rect(24, 6, 4, 28, WOOD[1]).rect(8, 30, 16, 4, '#a9a4b3').rect(8, 26, 16, 3, '#85808f').rect(8, 22, 16, 3, '#5f5a70');
+    else s.rect(5, 7, 22, 27, WOOD[2]).rect(5, 7, 22, 2, WOOD[3]).rect(11, 9, 1, 25, WOOD[0]).rect(16, 7, 1, 27, WOOD[0]).rect(21, 9, 1, 25, WOOD[0]).rect(5, 12, 22, 3, '#4f5266').rect(5, 26, 22, 3, '#4f5266').rect(17, 17, 7, 6, '#ffd86a').rect(18, 15, 5, 3, '#e0a030').rect(20, 19, 1, 3, INK);
+  }));
   ART.sign = mk(18, 20, s => { s.rect(8, 11, 3, 8, WOOD[1]).rect(8, 11, 1, 8, WOOD[2]).rect(1, 2, 16, 10, WOOD[2]).rect(1, 2, 16, 2, WOOD[3]).rect(1, 11, 16, 1, WOOD[0]).rect(3, 5, 12, 1, '#4a3038').rect(3, 7, 9, 1, '#4a3038').rect(3, 9, 11, 1, '#4a3038'); });
   ART.trough = [0, 1].map(f => mk(34, 14, s => { s.rect(2, 5, 30, 7, WOOD[1]).rect(2, 5, 30, 2, WOOD[3]).rect(3, 7, 28, 2, f ? '#e2b84c' : '#3f2a28').rect(4, 11, 3, 2, WOOD[0]).rect(27, 11, 3, 2, WOOD[0]); if (f) for (let i = 0; i < 12; i++) s.px(4 + i * 2.2, 4 + i % 2 * 2, '#f7dd85'); }));
   ART.crate = mk(18, 18, s => s.rect(2, 4, 14, 13, WOOD[2]).rect(2, 4, 14, 2, WOOD[3]).rect(2, 9, 14, 1, WOOD[0]).rect(2, 13, 14, 1, WOOD[0]).rect(2, 4, 2, 13, WOOD[1]).rect(14, 4, 2, 13, WOOD[1]).ell(6, 4, 2.4, 2.4, ['#c0392f', '#ef6a50']).ell(11, 4, 2.4, 2.4, ['#d98a1c', '#ffd850']));

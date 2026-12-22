@@ -134,7 +134,7 @@ const Co = (() => {
     const out = {}, put = (p, v) => { out[p] = isCount(p) ? v : JSON.stringify(v, (k, x) => k === 'shake' ? undefined : x); };
     for (const k in S) {
       if (OWN.has(k) || k === 'begun') continue; const v = S[k];
-      if (['soil', 'obj', 'built', 'animals', 'chest', 'stats', 'found'].includes(k)) for (const q in v) put(k + '|' + q, v[q]);
+      if (['soil', 'obj', 'hill', 'built', 'animals', 'chest', 'stats', 'found'].includes(k)) for (const q in v) put(k + '|' + q, v[q]);
       else if (k === 'people') for (const id in v) for (const f in v[id]) put(`people|${id}|${f}`, v[id][f]);
       else if (k === 'ship') for (const [id, n] of v) out['ship|' + id] = (out['ship|' + id] || 0) + n;
       else if (k === 'done') for (const id of v) put('done|' + id, 1);
@@ -168,6 +168,7 @@ const Co = (() => {
     }
   }
   function apply(ops) {
+    if (S && !S.key && ops.some(o => o[1] === 'key' && o[2] === '1') && C.started) UI.toast('The key to the hill door has been found.', 1);
     if (!ops.length || !S) return;
     flush();               // send my own changes first, so they are not mistaken for theirs
     let house = false, herd = false;

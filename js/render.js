@@ -48,9 +48,9 @@ function render() {
   if (title && Co.on) return;      // the lobby is open, so the title scene stays as it was
   setCursor();
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
-  const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = S.loc === 'cave', out = S.loc === 'out', vw = view.w, vh = view.h;
+  const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = S.loc === 'cave', out = S.loc === 'out', hill = S.loc === 'hill', vw = view.w, vh = view.h;
   g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = cave ? '#1c1430' : '#2a2138'; g.fillRect(0, 0, vw, vh);
-  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : houseImg, 0, 0);
+  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : hill ? hillImg : houseImg, 0, 0);
   const lights = [], list = [], add = (y, f) => list.push([y, f]), sh = (w, x, y) => { const s = ART.shadow[w]; g.drawImage(s, Math.round(x - w / 2), Math.round(y - s.height / 2)); };
   const lamp = clamp((S.time - 1110) / 130, 0, 1), night = lamp > 0;
   if (out) {
@@ -90,13 +90,14 @@ function render() {
       const X = p.x * 16, Y = p.y * 16; if (p.off || X < cx - 48 || X > cx + vw + 32 || Y < cy - 48 || Y > cy + vh + 48) continue; let im, ox = 0;
       if (p.t === 'fence') { const f = (a, b) => PROPS.fence.has(K(a, b)), m = (f(p.x - 1, p.y) ? 1 : 0) | (f(p.x + 1, p.y) ? 2 : 0) | (f(p.x, p.y - 1) ? 4 : 0) | (f(p.x, p.y + 1) ? 8 : 0); im = ART.fence[m]; add(Y + 12, () => g.drawImage(im, X - 1, Y - 5)); continue; }
       if (/2$/.test(p.t)) continue;
+      if (p.t === 'gate') { add(Y + 14, () => g.drawImage(ART.gate[S.gate ? 1 : 0], X, Y + 16 - 34)); continue; }
       if (p.t === 'cave') { add(Y + 14, () => g.drawImage(ART.caveMouth, X + 8 - 49, Y + 16 - 46)); continue; }
       if (p.t === 'well') { im = ART.well; ox = 8; sh(36, X + 16, Y + 13); }
       else if (p.t === 'fountain') { im = ART.fountain[T * 7 & 3]; ox = 8; } else if (p.t === 'stall') { im = ART.stall[p.v]; ox = 8; } else if (p.t === 'planter') im = ART.planter[p.v]; else if (p.t === 'sign') im = ART.sign; else if (p.t === 'trough') { im = ART.trough[S.trough > 0 ? 1 : 0]; ox = 8; } else if (p.t === 'bush') im = ART.bush[(p.x + p.y) % 2]; else { im = ART[p.t]; if (['board', 'bench', 'boat'].includes(p.t)) ox = 8; }
       if (p.t === 'lamp' && night) lights.push([X + 8, Y - 10, 64, '#ffc87a']); if (['lamp', 'barrel', 'crate', 'bin', 'bush'].includes(p.t)) sh(14, X + 8, Y + 14);
       add(Y + 13, () => g.drawImage(im, X + 8 + ox - (im.width >> 1), Y + 15 - im.height));
     }
-    for (const [y, sag] of [[14, 14], [20, 10]]) add(y * 16 - 8, () => {       // strings of flags between the lamps of the square
+    for (const [y, sag] of [[14, 14]]) add(y * 16 - 8, () => {       // strings of flags between the lamps of the square
       const x0 = 54 * 16 + 8, x1 = 67 * 16 + 8, top = y * 16 - 20, n = 52, col = ['#d9604f', '#ffd86a', '#5a9f6a', '#4d7ea8'];
       if (x1 < cx || x0 > cx + vw) return;
       for (let i = 0; i <= n; i++) { const q = i / n, X = x0 + (x1 - x0) * q | 0, Y = top + Math.sin(q * Math.PI * 2) ** 2 * sag | 0; g.fillStyle = INK; g.fillRect(X, Y, Math.ceil((x1 - x0) / n), 1); if (i % 2) { g.fillStyle = col[(i >> 1) % 4]; g.fillRect(X - 2, Y + 1, 5, 2); g.fillRect(X - 1, Y + 3, 3, 2); g.fillRect(X, Y + 5, 1, 1); } }
@@ -106,6 +107,8 @@ function render() {
       add(Y, () => { g.drawImage(im, X - (im.width >> 1), Y - im.height + 1); if (c.a?.ready) bubble(g, X, Y - im.height - 2, ANIMALS[t].gives); });
     }
     for (const n of npcs) if (!n.hidden) { const im = ART.people[n.id][n.dir][n.moving ? Math.floor(n.anim) % 4 : 0], X = Math.round(n.x), Y = Math.round(n.y); sh(14, X, Y); add(Y, () => { g.drawImage(im, X - 9, Y - 29); if (!title && (!S.people[n.id].met || (S.job && !S.jobDone && S.job.who === n.id && count(S.job.id) >= S.job.n))) { const b = Math.sin(T * 4) * 1.5 | 0; drawGlyphs(g, '!', X - 1, Y - 37 + b, '#ffd86a'); } }); }
+  } else if (hill) {
+    for (const k in S.hill) { const o = S.hill[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16, jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; const im = { rock: ART.rock[o.v || 0], copper: ART.copperRock, gem: ART.gemRock, coal: ART.coalRock }[o.t]; if (im) { sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); } }
   } else if (cave) {
     add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
     lights.push([CAVE_SIGN.x * 16 + 8, CAVE_SIGN.y * 16 + 4, 34, '#ffd9a0']);
@@ -165,10 +168,10 @@ function render() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   if (out && S.weather === 'sun' && !night) { g.globalAlpha = .1; const ox = ((cx - T * 7) % 512 + 512) % 512, oy = (cy + T * 2) % 512; for (let x = -ox; x < vw; x += 512) for (let y = -oy; y < vh; y += 512) g.drawImage(clouds, x | 0, y | 0, 512, 512); g.globalAlpha = 1; }
   const amb = ambientLight();
-  if (amb !== '#ffffff') { lg.globalCompositeOperation = 'source-over'; lg.fillStyle = amb; lg.fillRect(0, 0, vw, vh); lg.globalCompositeOperation = 'lighter'; lg.globalAlpha = out ? lamp * .8 : cave ? .85 : clamp((S.time - 1080) / 150, 0, 1) * .75; for (const [x, y, r, c] of lights) lg.drawImage(glow(r, c), x - r - cx | 0, y - r - cy | 0); lg.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.drawImage(lightCv, 0, 0); g.globalCompositeOperation = 'source-over'; }
+  if (amb !== '#ffffff') { lg.globalCompositeOperation = 'source-over'; lg.fillStyle = amb; lg.fillRect(0, 0, vw, vh); lg.globalCompositeOperation = 'lighter'; lg.globalAlpha = out || hill ? lamp * .8 : cave ? .85 : clamp((S.time - 1080) / 150, 0, 1) * .75; for (const [x, y, r, c] of lights) lg.drawImage(glow(r, c), x - r - cx | 0, y - r - cy | 0); lg.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.drawImage(lightCv, 0, 0); g.globalCompositeOperation = 'source-over'; }
   if (cave) drawWarnings(g, cx, cy);
-  if (out && S.weather === 'rain') { g.fillStyle = 'rgba(190,220,245,.55)'; const n = vw * vh / 700 | 0; for (let i = 0; i < n; i++) { const sp = 260 + hash(i, 2) * 120, x = ((hash(i, 1) * (vw + 60) - T * 50 - cx) % (vw + 20) + vw + 20) % (vw + 20), y = ((hash(i, 3) * vh + T * sp - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, 1, 3); g.fillRect((x | 0) - 1, (y | 0) + 3, 1, 3); if (i % 5 === 0) g.fillRect(hash(i, T * 6 | 0) * vw | 0, hash(i, T * 6 | 0, 9) * vh | 0, 2, 1); } }
-  if (out && S.weather === 'snow') { g.fillStyle = 'rgba(255,255,255,.9)'; const n = vw * vh / 900 | 0; for (let i = 0; i < n; i++) { const s = i % 4 ? 1 : 2, x = ((hash(i, 1) * vw + Math.sin(T + i) * 6 - T * 8 - cx) % vw + vw) % vw, y = ((hash(i, 3) * vh + T * (18 + hash(i, 2) * 18) - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, s, s); } }
+  if ((out || hill) && S.weather === 'rain') { g.fillStyle = 'rgba(190,220,245,.55)'; const n = vw * vh / 700 | 0; for (let i = 0; i < n; i++) { const sp = 260 + hash(i, 2) * 120, x = ((hash(i, 1) * (vw + 60) - T * 50 - cx) % (vw + 20) + vw + 20) % (vw + 20), y = ((hash(i, 3) * vh + T * sp - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, 1, 3); g.fillRect((x | 0) - 1, (y | 0) + 3, 1, 3); if (i % 5 === 0) g.fillRect(hash(i, T * 6 | 0) * vw | 0, hash(i, T * 6 | 0, 9) * vh | 0, 2, 1); } }
+  if ((out || hill) && S.weather === 'snow') { g.fillStyle = 'rgba(255,255,255,.9)'; const n = vw * vh / 900 | 0; for (let i = 0; i < n; i++) { const s = i % 4 ? 1 : 2, x = ((hash(i, 1) * vw + Math.sin(T + i) * 6 - T * 8 - cx) % vw + vw) % vw, y = ((hash(i, 3) * vh + T * (18 + hash(i, 2) * 18) - cy) % vh + vh) % vh; g.fillRect(x | 0, y | 0, s, s); } }
 }
 function drawName(g, text, x, y) { g.font = "10px 'Jersey 10', monospace"; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#fff6dc'; g.fillText(text, x, y - 2); }
 function corner(g, x, y) { const o = Math.sin(T * 5) > 0 ? 0 : 1; for (const [c, d] of [[INK, 1], ['#fff6dc', 0]]) { g.fillStyle = c; for (const [a, b, u, v] of [[0, 0, 1, 1], [15, 0, -1, 1], [0, 15, 1, -1], [15, 15, -1, -1]]) { const X = x + a - u * o, Y = y + b - v * o + d; for (let i = 0; i < 4; i++) { g.fillRect(X + u * i, Y, 1, 1); g.fillRect(X, Y + v * i, 1, 1); } } } }
