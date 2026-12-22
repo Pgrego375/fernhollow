@@ -116,7 +116,7 @@ function boot(hot) {
   if (hot?.playing) { const s = Save.readLocal() || hot.save; if (s?.v) { S = migrate(s); begin(); if (S.isNew) { delete S.isNew; UI.open('news'); } } }
   Save.connect((far, ok) => { if (title) { cloudSave = far; cloudReady = ok; if (!UI.isOpen) titleButtons(); else { const t = setInterval(() => { if (!title) clearInterval(t); else if (!UI.isOpen) { clearInterval(t); titleButtons(); } }, 500); } } else UI.ask(`There is a newer save of ${far.farm} from another device. Which one do you want?`, [['Use the newer one', () => { ok(); load(far); }], ['Keep playing this one', ok]]); });
   setInterval(() => { if (!paused || Co.on) Save.write(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { Input.release(); Save.write(true); } }); addEventListener('pagehide', () => Save.write(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { Input.release(); Save.write(true); } }); addEventListener('pagehide', e => { Save.write(true); if (!e.persisted) Co.leave(); });
   let last = performance.now(); const frame = t => { const dt = Math.min(.05, (t - last) / 1000); last = t; if (!window.STOP) { if (!document.hidden) update(dt); render(); } requestAnimationFrame(frame); }; requestAnimationFrame(frame);
 }
 const hotApi = window.claude?.hot; hotApi?.snapshot?.(() => { Save.write(true); return { playing: !title, save: title ? null : S }; });
