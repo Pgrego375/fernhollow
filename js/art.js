@@ -406,6 +406,17 @@ function itemSprite(id) {
     case 'oil': s.rect(6, 6, 7, 10, '#e2a21c').rect(6, 6, 2, 10, '#ffd850').rect(8, 3, 3, 3, '#c9d8dc').rect(8, 2, 3, 1, '#8a5a35').rect(7, 9, 5, 4, '#fff3dc'); break;
     case 'honey': s.rect(4, 7, 10, 9, '#e8a024').rect(4, 7, 2, 9, '#ffd060').rect(4, 4, 10, 3, '#a8643a').rect(7, 10, 4, 3, '#fff3dc'); break;
     case 'hive': s.rect(4, 6, 10, 4, '#e9c46a').rect(3, 10, 12, 4, '#d9a840').rect(6, 3, 6, 3, '#f4d888').rect(4, 14, 2, 3, W[1]).rect(12, 14, 2, 3, W[1]).rect(7, 11, 4, 2, '#3a2a2a'); break;
+    case 'spear': s.line(3, 16, 13, 6, W[2]).line(4, 16, 14, 6, W[1]).line(12, 6, 16, 2, '#d5d7dd').line(11, 5, 15, 1, '#9b9dab').line(13, 7, 16, 4, '#9b9dab').rect(10, 8, 3, 2, '#e8e0f0'); break;
+    case 'hammer': s.line(3, 16, 10, 9, W[2]).line(4, 16, 11, 9, W[1]).rect(7, 2, 9, 8, '#4a7f95').rect(7, 2, 9, 3, '#7cc0cc').rect(8, 3, 3, 1, '#d2f5f0').rect(14, 4, 2, 6, '#2f5a70'); break;
+    case 'emberblade': s.line(6, 12, 15, 3, '#e0401f').line(7, 12, 16, 3, '#ff9a3c').line(7, 11, 14, 4, '#ffe08a').line(5, 9, 9, 13, '#5b3a3a').line(3, 16, 6, 13, W[1]); break;
+    case 'vest': case 'silkw': case 'plate': { const c = id === 'vest' ? ['#96683f', '#c4915c', '#e3bd85'] : id === 'silkw' ? ['#a398c0', '#dcd6ea', '#ffffff'] : ['#5f4a40', '#a8603a', '#f0a060']; s.rect(4, 5, 10, 11, c[1]).rect(2, 4, 4, 4, c[1]).rect(12, 4, 4, 4, c[1]).rect(7, 4, 4, 3, c[0]).rect(4, 5, 2, 11, c[2]).rect(12, 8, 2, 8, c[0]).rect(5, 11, 8, 1, c[0]); break; }
+    case 'crystal': s.rect(7, 3, 4, 12, '#8a62d0').rect(7, 3, 2, 12, '#d9b6ff').rect(4, 8, 3, 8, '#b48cf0').rect(11, 6, 3, 10, '#6a46b0').rect(4, 16, 10, 1, '#443459'); break;
+    case 'slimegel': s.ell(9, 11, 6, 5, ['#2f8f7a', '#4fd0a8', '#b8ffe4']).dots('#ffffff', 7, 9, 8, 9); break;
+    case 'slimecore': s.ell(9, 10, 6.5, 6, ['#7a2f9a', '#c060d8', '#f4b8ff']).rect(6, 2, 6, 3, '#ffd86a').dots('#ffd86a', 6, 1, 9, 0, 11, 1); break;
+    case 'ember': s.line(9, 2, 5, 10, '#ff9a3c').line(9, 2, 13, 10, '#ff9a3c').ell(9, 11, 4.2, 4.5, ['#a8281f', '#e8602a', '#ffc860']); break;
+    case 'golemcore': s.ell(9, 9.5, 6.5, 6.5, ROCK).ell(9, 9.5, 3.4, 3.4, ['#a8281f', '#ff8a2a', '#ffe08a']); break;
+    case 'stew': bowl(); s.ell(9, 8, 6, 2.5, ['#1f6f78', '#7fe6d6']).dots('#d9fff4', 7, 7, 10, 8, 12, 7); break;
+    case 'curry': bowl(); s.ell(9, 8, 6, 2.5, ['#a8381f', '#ff8a2a']).dots('#ffe08a', 7, 7, 10, 8).dots(LEAF[1], 12, 7); break;
     case 'sprinkler': s.rect(8, 7, 2, 7, '#8c94a8').rect(5, 14, 8, 2, '#cf7f45').ell(9, 6, 3.4, 2.4, ['#96532f', '#cf7f45', '#f7bb80']).dots('#8fdcff', 3, 4, 2, 7, 15, 4, 16, 7, 9, 1, 5, 2, 13, 2); break;
     case 'lantern': s.rect(5, 6, 8, 9, W[0]).rect(6, 7, 6, 7, '#ffd86a').rect(7, 8, 3, 4, '#fff6c8').rect(4, 4, 10, 2, W[1]).rect(4, 15, 10, 1, W[1]).rect(7, 2, 4, 1, W[2]).px(7, 3, W[2]).px(10, 3, W[2]); break;
     case 'fence': s.rect(3, 4, 3, 12, W[2]).rect(12, 4, 3, 12, W[2]).rect(5, 4, 1, 12, W[1]).rect(14, 4, 1, 12, W[1]).rect(1, 7, 16, 2, W[3]).rect(1, 11, 16, 2, W[3]); break;

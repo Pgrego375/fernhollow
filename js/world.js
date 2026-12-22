@@ -73,7 +73,7 @@ const SIGNS = [
     { t: 'Well and box', k: 'Click the well to refill your can. Put things in the box to sell them overnight.', m: 'Tap the well to refill your can. Put things in the box to sell them overnight.' },
     { t: 'Animals', k: 'Click an animal to take what it has made, then click again to pet it.', m: 'Tap an animal to take what it has made, then tap again to pet it.' }] },
   { x: 30, y: 24, t: 'Fishing', k: 'Hold the rod and click the water. Press when the float dips, then hold to raise the bar.', m: 'Hold the rod and tap the water. Tap when the float dips, then hold to raise the bar.' },
-  { x: 38, y: 3, t: 'The cave', k: 'Inside, press Space or left click to swing your sword. Sunniva sells swords.', m: 'Inside, tap or press the big button to swing your sword. Sunniva sells swords.' },
+  { x: 38, y: 3, t: 'The cave', k: 'Gorm waits inside. He sells weapons and trades dungeon keys for good cooking. Space or left click swings a weapon.', m: 'Gorm waits inside. He sells weapons and trades dungeon keys for good cooking. Tap or press the big button to swing a weapon.' },
   { x: 59, y: 8, t: 'Quarry', k: 'Up the stairs. The gate is locked, and something in the cave holds the key. Hold the pickaxe and click a rock to mine.', m: 'Up the stairs. The gate is locked, and something in the cave holds the key. Hold the pickaxe and tap a rock to mine.' },
   { x: 54, y: 17, t: 'Village square', k: 'Click someone to talk or give a gift. Knock on a door to visit. J opens your journal.', m: 'Tap someone to talk or give a gift. Knock on a door to visit. The journal is in the menu.' }
 ];
@@ -95,7 +95,7 @@ const PROPS = [];          // { t, x, y, solid } fixed scenery, in tiles
   for (const [x, y] of [[8, 8], [14, 8], [68, 13], [51, 25], [58, 25], [63, 25], [69, 25], [22, 8], [27, 8], [30, 8], [36, 8], [52, 30], [68, 31], [57, 33], [62, 33], [53, 38], [66, 41]]) add('bush', x, y);
 })();
 
-const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, cave: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) } };
+const LOCS = { out: { w: W, h: H, solid: new Uint8Array(W * H), spots: {} }, house: { w: 13, h: 10, solid: new Uint8Array(130) }, cave: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) }, cave2: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) }, cave3: { w: 40, h: 32, solid: new Uint8Array(40 * 32).fill(1) } };
 function laySolids() {
   const L = LOCS.out, put = (x, y) => { L.solid[y * W + x] = 1; }; L.solid.fill(0);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (terrain[y * W + x] === G_WATER || inWall(x, y)) put(x, y);
@@ -111,7 +111,7 @@ function laySolids() {
 }
 laySolids();
 // Things that start on the map and change as you play: trees, rocks, weeds, forage and what you build.
-const BIG = { hardtree: 1, berry: 1, hive: 1, shrub: 1, tree: 1, rock: 1, copper: 1, gem: 1, coal: 1, iron: 1, furnace: 1, log: 1, lantern: 1, jar: 1, fence: 1, sprinkler: 1 };
+const BIG = { crystal: 1, hardtree: 1, berry: 1, hive: 1, shrub: 1, tree: 1, rock: 1, copper: 1, gem: 1, coal: 1, iron: 1, furnace: 1, log: 1, lantern: 1, jar: 1, fence: 1, sprinkler: 1 };
 function freshObjects() {
   const o = {}, r = rng(4242);
   const free = (x, y) => !o[x + ',' + y] && !LOCS.out.solid[y * W + x] && ground(x, y) === G_GRASS;
@@ -136,7 +136,7 @@ function freshObjects() {
   return o;
 }
 
-const objects = () => S.loc === 'out' ? S.obj : S.loc === 'grove' ? S.grove : S.loc === 'cave' ? S.cave.obj : {};
+const objects = () => S.loc === 'out' ? S.obj : S.loc === 'grove' ? S.grove : S.loc === 'hall' ? S.hall : isDungeon(S.loc) ? S[S.loc].obj : {};
 const objAt = (x, y) => objects()[x + ',' + y];
 function solidAt(x, y) {
   const L = LOCS[S.loc]; if (x < 0 || y < 0 || x >= L.w || y >= L.h) return true;

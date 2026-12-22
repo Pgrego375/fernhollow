@@ -16,7 +16,7 @@ function newState(opts) {
     name: opts.name, farm: opts.farm, look: opts.look, day: 1, time: DAY_START, gold: 300, energy: 120, maxEnergy: 120,
     bag: [['hoe', 1], ['can', 1], ['axe', 1], ['pick', 1], ['rod', 1], ['seed_radish', 12], ['bread', 2], null, ...Array(BAG_SIZE - 8).fill(null)], sel: 0,
     tools: { hoe: 1, can: 1, axe: 1, pick: 1, rod: 1 }, obj: freshObjects(), soil: {}, animals: [], trough: 0, built: {}, people, ship: [], found: {}, weather: 'sun', tomorrow: 'sun',
-    v: 6, grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
+    v: 7, delve: { keys: {}, beaten: {}, cracked: 0 }, hall: {}, cave2: newFloor(), cave3: newFloor(), hero: newHero(), grove: {}, woods: 0, mill: {}, key: 0, gate: 0, hp: 100, water: CAN_HOLDS[1], home: starterHome(), chest: Array(BAG_SIZE).fill(null), cave: { day: 0, dead: [], obj: {}, brood: 0 }, catPet: 0,
     stats: { planted: 0, watered: 0, fish: 0, shipped: 0, cooked: 0, earned: 0, smelted: 0, spiders: 0, brood: 0, furnished: 0 }, done: [], job: null, jobDone: false, loc: 'out', x: 11.5 * 16, y: 9.8 * 16, dir: 0, at: Date.now()
   };
 }
@@ -71,6 +71,12 @@ function migrate(s) {
     if (s.built.green) for (const list of [s.soil, s.obj]) for (let x = 15; x <= 22; x++) for (let y = 35; y <= 39; y++) if (list[K(x, y)]) { list[K(x - 11, y - 12)] = list[K(x, y)]; delete list[K(x, y)]; }
     s.v = 6;
   }
+  if (s.v < 7) {
+    // Three dungeon levels. Anyone who has fought in the cave keeps the first key, and a beaten brood mother teaches the dash.
+    s.delve = { keys: s.stats.brood || s.stats.spiders ? { cave: 1 } : {}, beaten: s.stats.brood ? { cave: 1 } : {}, cracked: 0 };
+    s.hall = {}; fillHall(s.hall); s.cave2 = newFloor(); s.cave3 = newFloor(); s.hero = newHero(); if (s.loc === 'cave') s.loc = 'out'; s.v = 7; s.isNew = 7;
+  }
+  ensureDelve(s);
   for (const id in PEOPLE) s.people[id] ||= { pts: 0, met: false, talked: false, gifted: false };
   if (s.loc === 'out') { const x = Math.floor(s.x / 16), y = Math.floor((s.y - 1) / 16); if (LOCS.out.solid[y * W + x]) { s.x = 11.5 * 16; s.y = 9.8 * 16; } }
   return s;
@@ -100,7 +106,7 @@ function tire(n) {
   if (S.energy <= 0) { UI.toast('You are too tired. Eat something or go to bed.'); Sound.play('no'); return false; }
   S.energy = Math.max(0, S.energy - n); if (S.energy === 0) UI.toast('You are worn out.'); else if (S.energy < 20 && S.energy + n >= 20) UI.toast('You are getting tired.'); UI.dirty(); return true;
 }
-function eat(i) { const s = S.bag[i]; if (!s || !item(s[0]).e) return; const e = item(s[0]).e; S.energy = Math.min(S.maxEnergy, S.energy + e); S.hp = Math.min(100, S.hp + Math.ceil(e * .7)); if (!--s[1]) S.bag[i] = null; Sound.play('eat'); UI.dirty(); puff(P.x, P.y - 14, '#ffd86a', 6); }
+function eat(i) { const s = S.bag[i]; if (!s || !item(s[0]).e) return; const e = item(s[0]).e; S.energy = Math.min(S.maxEnergy, S.energy + e); S.hp = Math.min(maxHp(), S.hp + Math.ceil(e * .7)); const b = MEAL_BUFF[s[0]]; if (b) { S.hero.buff = { k: b, day: S.day }; UI.toast(`${BUFFS[b].n}: ${BUFFS[b].d} until you sleep.`, 1); } if (!--s[1]) S.bag[i] = null; Sound.play('eat'); UI.dirty(); puff(P.x, P.y - 14, '#ffd86a', 6); }
 
 // ---------- small effects ----------
 function puff(x, y, col, n = 6, pow = 26) { for (let i = 0; i < n; i++) fx.push({ x: x + rnd(-4, 4), y: y + rnd(-3, 3), vx: rnd(-pow, pow), vy: rnd(-pow * 1.4, -4), g: 90, life: rnd(.3, .65), t: 0, c: Array.isArray(col) ? pickOf(col) : col, s: Math.random() < .4 ? 2 : 1 }); }
@@ -118,7 +124,8 @@ const animalPos = a => critters.find(c => c.a === a);
 // Returns { label, run, far } or null. far: worth walking to when tapped from a distance.
 function intent(x, y) {
   const key = K(x, y), out = S.loc === 'out', h = held(), hi = h && item(h);
-  if (S.loc === 'cave') return caveIntent(x, y, key, h);
+  if (isDungeon(S.loc)) return caveIntent(x, y, key, h);
+  if (S.loc === 'hall') return hallIntent(x, y, key, h);
   if (S.loc === 'grove') return groveIntent(x, y, key, h);
   if (PENS[S.loc]) {
     const d = penDoor(S.loc), id = S.loc;
@@ -131,7 +138,7 @@ function intent(x, y) {
     const f = furnitureAt(x, y), use = f && FURNITURE[f.id].use; if (!use) return null;
     return { far: 1, ...{
       sleep: { label: 'Sleep', run: askSleep }, cook: { label: 'Cook', run: () => UI.open('cook') }, chest: { label: 'Open', run: () => { Sound.play('door'); UI.open('chest'); } }, dress: { label: 'Dress', run: () => UI.dress() },
-      read: { label: 'Read', run: () => UI.toast(pickOf(TIPS)) }, music: { label: 'Play', run: () => { Sound.start(); Sound.toggle('music'); UI.toast(Sound.prefs.music ? 'The music starts up.' : 'The music stops.'); } }, fill: { label: 'Refill', run: refill }
+      gym: { label: 'Train', run: () => { Sound.play('ui'); gymPanel(); } }, read: { label: 'Read', run: () => UI.toast(pickOf(TIPS)) }, music: { label: 'Play', run: () => { Sound.start(); Sound.toggle('music'); UI.toast(Sound.prefs.music ? 'The music starts up.' : 'The music stops.'); } }, fill: { label: 'Refill', run: refill }
     }[use] };
   }
   const cx = x * 16 + 8, cy = y * 16 + 10;
@@ -153,7 +160,7 @@ function intent(x, y) {
   const p = PROPS.find(p => p.x === x && p.y === y);
   if (p?.t === 'sign') return { label: 'Read', far: 1, run: () => UI.sign(SIGNS.find(s => s.x === x && s.y === y)) };
   if (!S.gate && isGate(x, y)) return { label: S.key ? 'Unlock' : 'Locked', far: 1, run: openGate };
-  if (p?.t === 'cave') return { label: 'Enter', far: 1, run: () => travel('cave') };
+  if (p?.t === 'cave') return { label: 'Enter', far: 1, run: () => travel('hall') };
   if (p?.t.startsWith('well')) return { label: 'Refill', far: 1, run: refill };
   if (p?.t === 'bin') return { label: 'Sell', far: 1, run: () => UI.open('ship') };
   if (p?.t.startsWith('board')) return { label: 'Read', far: 1, run: () => UI.open('board') };
@@ -185,16 +192,16 @@ function intent(x, y) {
   if (hi?.e && hi.k !== 'fish' && h !== 'egg' && !(hi.k === 'crop')) return { label: 'Eat', run: () => UI.ask(`Eat the ${hi.n.toLowerCase()}? It gives back ${hi.e} energy.`, [['Eat it', () => eat(S.sel)], ['Not now']]) };
   return null;
 }
-const ORES = ['rock', 'copper', 'gem', 'coal', 'iron'];
+const ORES = ['rock', 'copper', 'gem', 'coal', 'iron', 'crystal'];
 function openGate() {
   if (!S.key) { UI.toast('The gate is locked. Something in the cave holds the key.'); Sound.play('no'); return; }
   S.gate = 1; Sound.play('goal'); UI.toast('The key turns. The quarry is open.', 1); UI.dirty();
 }
 function caveIntent(x, y, key, h) {
   if (x === CAVE_SIGN.x && y === CAVE_SIGN.y) return { label: 'Read', far: 1, run: () => UI.sign(CAVE_SIGN) };
-  if (y >= CAVE_DOOR[1] && Math.abs(x - CAVE_DOOR[0]) <= 1) return { label: 'Leave', far: 1, run: () => travel('quarry') };
-  const o = S.cave.obj[key]; if (!o) return null;
-  if (o.t === 'web') return { label: 'Cut', far: 1, run: () => swing('cut', x, y, () => { delete S.cave.obj[key]; puff(x * 16 + 8, y * 16 + 8, ['#ffffff', '#cfc8de'], 10); Sound.play('till'); if (Math.random() < .45) give('silk'); }) };
+  if (y >= CAVE_DOOR[1] && Math.abs(x - CAVE_DOOR[0]) <= 1) return { label: 'Leave', far: 1, run: () => travel('hall_' + S.loc) };
+  const o = dun().obj[key]; if (!o) return null;
+  if (o.t === 'web') return { label: 'Cut', far: 1, run: () => swing('cut', x, y, () => { delete dun().obj[key]; puff(x * 16 + 8, y * 16 + 8, ['#ffffff', '#cfc8de'], 10); Sound.play('till'); if (Math.random() < .45) give('silk'); }) };
   if (ORES.includes(o.t) && h === 'pick') return { label: 'Mine', far: 1, run: () => hit(x, y, o) };
   return null;
 }
@@ -248,7 +255,7 @@ function hit(x, y, o) {
     if (o.t === 'tree') { if (o.g < 2) return; fx.push({ fall: o, x: cx, y: cy + 8, t: 0, life: .7, d: P.x < cx ? 1 : -1 }); Sound.play('fall'); give('wood', o.g < 4 ? 2 : 6 + (Math.random() * 4 | 0)); if (Math.random() < .35) give('acorn'); }
     else if (o.t === 'log') give('wood', 4);
     else if (o.t === 'hardtree') { give('hardwood', 2 + (Math.random() < .35 ? 1 : 0)); give('wood', 3); fx.push({ fall: { k: 'oak', v: 2 }, x: cx, y: cy + 8, t: 0, life: .7, d: P.x < cx ? 1 : -1 }); Sound.play('fall'); }
-    else { give('stone', 2 + (Math.random() * 3 | 0)); if (o.t === 'copper') give('copper', 1 + (Math.random() * 3 | 0)); if (o.t === 'iron') give('iron', 1 + (Math.random() * 3 | 0)); if (o.t === 'coal') give('coal', 2 + (Math.random() * 3 | 0)); if (o.t === 'gem') give('gem'); puff(cx, cy, ROCK, 14, 40); }
+    else { give('stone', 2 + (Math.random() * 3 | 0)); if (o.t === 'copper') give('copper', 1 + (Math.random() * 3 | 0)); if (o.t === 'iron') give('iron', 1 + (Math.random() * 3 | 0)); if (o.t === 'coal') give('coal', 2 + (Math.random() * 3 | 0)); if (o.t === 'gem') give('gem'); if (o.t === 'crystal') give('crystal', 1 + (Math.random() * 2 | 0)); puff(cx, cy, ROCK, 14, 40); }
   });
 }
 function fillTrough() {
@@ -330,7 +337,7 @@ function updateCreatures(dt) {
 
 // ---------- days ----------
 function travel(loc) {
-  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (loc === 'cave') { enterCave(); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && b[0].startsWith('sword'))) UI.toast('Something is moving in here. Sunniva sells swords.'); } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
+  Sound.play('door'); foes = []; UI.fade(() => { S.loc = loc; P.path = null; fx = []; Input.release(); if (loc === 'house') { rebuildHouse(); P.x = DOOR_X * 16 + 8; P.y = (houseDims().h - 2) * 16 + 11; P.dir = 1; } else if (isDungeon(loc)) { enterCave(loc); P.x = CAVE_DOOR[0] * 16 + 8; P.y = 28 * 16; P.dir = 1; if (!S.bag.some(b => b && item(b[0]).k === 'sword')) UI.toast('Something is moving in here. Gorm sells weapons.'); } else if (loc === 'hall' || loc.startsWith('hall_')) { const from = DUNGEONS[loc.slice(5)]; S.loc = 'hall'; if (!Object.keys(S.hall).length) fillHall(S.hall); paintHall(); P.x = from ? from.door * 16 + 8 : (HALL.exit + 1) * 16; P.y = from ? 4 * 16 + 12 : (HALL_H - 2) * 16 + 10; P.dir = from ? 0 : 1; } else if (PENS[loc]) { P.x = (penDoor(loc) + 1) * 16; P.y = (PENS[loc].h - 2) * 16 + 11; P.dir = 1; } else if (loc.startsWith('leave_')) { const b = BUILDINGS.find(b => b.id === loc.slice(6)); S.loc = 'out'; P.x = b.door * 16 + (b.id === 'barn' ? 16 : 8); P.y = (b.y + 1) * 16 + 11; P.dir = 0; } else if (loc === 'grove') { P.x = (GROVE_W - 4) * 16 + 8; P.y = (GROVE_EXIT + 1) * 16 + 4; P.dir = 3; } else if (loc === 'woodsOut') { S.loc = 'out'; P.x = 4 * 16; P.y = (WOODS.y0 + 1) * 16 + 4; P.dir = 2; } else if (loc === 'quarry') { S.loc = 'out'; P.x = CAVE_AT[0] * 16 + 8; P.y = 3 * 16 + 12; P.dir = 0; } else { P.x = 11 * 16 + 8; P.y = 9 * 16 + 11; P.dir = 0; } snapCamera(); });
 }
 function askSleep() { if (Co.on) return UI.ask('Go to bed? The day ends when everyone is asleep.', [['Sleep', () => Co.sleep(true)], ['Stay up']]); UI.ask('Go to bed? This ends the day and saves your farm.', [['Sleep', () => endDay(false)], ['Stay up']]); }
 function rollWeather(se) { return Math.random() < [.24, .16, .28, .4][se] ? (se === 3 ? 'snow' : 'rain') : 'sun'; }
@@ -351,6 +358,7 @@ function scatter() {      // forage, quarry and stray weeds
   }
   fillQuarry(S.obj);
   if (!Object.keys(S.grove).length) fillGrove(S.grove);
+  if (!Object.keys(S.hall).length) fillHall(S.hall);
 }
 // A few bushes, young trees and rocks turn up around the house over time, never more than a dozen.
 const YARD = { x0: 3, y0: 5, x1: 19, y1: 24 };
@@ -392,6 +400,7 @@ function nightWorld(fainted) {
     }
     if (hungry) notes.push(`${hungry} animal${hungry > 1 ? 's' : ''} went hungry. Fill the trough with hay when it rains or snows.`);
     estateNight();
+    fillHall(S.hall);
     for (const id in S.people) { const p = S.people[id]; p.talked = p.gifted = false; }
     scatter(); grow(); newJob(); if (se !== oldSeason) notes.push(`${SEASONS[se]} has begun.`);
     if (fainted) { const lost = Math.min(250, Math.floor(S.gold * .1)); S.gold -= lost; notes.push(`${fainted === 'cave' ? 'The spiders got the better of you. Sunniva heard the noise and carried you home' : fainted === 'late' ? 'It got very late and everyone nodded off where they stood' : 'You fell asleep on your feet. Someone carried you home'}${lost ? `, and ${lost} gold went missing on the way` : ''}.`); }
@@ -403,7 +412,7 @@ let seasonShown = -1;
 function morningMe({ sold, total, notes }, fainted) {
   Sound.play('sleep'); P.path = null; FISHING = null; Input.release(); DECOR.on && stopDecor();
   if (season() !== seasonShown) showSeason();
-  fx = []; S.loc = 'house'; foes = []; rebuildHouse(); S.hp = fainted === 'cave' ? 60 : 100; S.energy = fainted ? S.maxEnergy * .6 : S.maxEnergy; wakeUp(); spawnPeople(); if (Co.on) spawnCritters(); snapCamera(); Save.write(true); UI.morning(sold, total, notes); checkGoal();
+  fx = []; S.loc = 'house'; foes = []; rebuildHouse(); S.hp = fainted === 'cave' ? 60 : maxHp(); S.energy = fainted ? S.maxEnergy * .6 : S.maxEnergy; wakeUp(); spawnPeople(); if (Co.on) spawnCritters(); snapCamera(); Save.write(true); UI.morning(sold, total, notes); checkGoal();
 }
 function showSeason() { seasonShown = season(); buildSeason(seasonShown); paintGround(seasonShown); }
 function wakeUp() {      // stand on a free tile beside the bed
@@ -427,9 +436,10 @@ function move(dt) {
     if (!P.path.length) { const g = P.goal; P.path = null; P.goal = null; if (g) { faceTo(g[0] * 16 + 8, g[1] * 16 + 10); const it = intent(...g); if (it) it.run(); } P.moving = false; return; }
     const [tx, ty] = P.path[0], dx = tx * 16 + 8 - P.x, dy = ty * 16 + 11 - P.y, d = Math.hypot(dx, dy); if (d < 2.5) { P.path.shift(); return move(dt); } ix = dx / d; iy = dy / d;
   }
+  if (DASH.t > 0) { dashStep(dt); P.moving = true; return; }
   const len = Math.hypot(ix, iy); P.moving = len > .1; if (!P.moving) return;
   if (len > 1) { ix /= len; iy /= len; }
-  const tx = Math.floor(P.x / 16), ty = Math.floor(P.y / 16), slab = objAt(tx, ty)?.t === 'slab' || (S.loc === 'out' && [G_PATH, G_STONE, G_WOOD].includes(ground(tx, ty))), sp = (slab ? 88 : 78) * (S.energy <= 0 ? .65 : 1) * (SLASH.t < .18 ? .55 : 1) * dt;
+  const tx = Math.floor(P.x / 16), ty = Math.floor(P.y / 16), slab = objAt(tx, ty)?.t === 'slab' || (S.loc === 'out' && [G_PATH, G_STONE, G_WOOD].includes(ground(tx, ty))), sp = speedMul() * (slab ? 88 : 78) * (S.energy <= 0 ? .65 : 1) * (SLASH.t < .18 ? .55 : 1) * dt;
   if (SLASH.t > .18) P.dir = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? 2 : 3) : iy > 0 ? 0 : 1;
   const hitAt = (x, y) => [[-4, -4], [4, -4], [-4, 1], [4, 1]].some(([a, b]) => solidAt(Math.floor((x + a) / 16), Math.floor((y + b) / 16))), stuck = hitAt(P.x, P.y), ox = P.x, oy = P.y;
   if (stuck || !hitAt(P.x + ix * sp, P.y)) P.x += ix * sp; if (stuck || !hitAt(P.x, P.y + iy * sp)) P.y += iy * sp;
@@ -451,7 +461,7 @@ function act() {
 }
 function tapWorld(wx, wy) {
   if (FISHING) return fishAction(); if (P.tool) return;
-  if (swordHeld() && S.loc === 'cave') {      // a click or tap swings towards that point, enemy or not
+  if (swordHeld() && isDungeon(S.loc)) {      // a click or tap swings towards that point, enemy or not
     const x = Math.floor(wx / 16), y = Math.floor(wy / 16), it = intent(x, y);
     if (it?.label === 'Leave' && Math.abs(x * 16 + 8 - P.x) < 40 && Math.abs(y * 16 + 8 - P.y) < 40) return it.run();
     if (it?.label === 'Cut' && Math.hypot(x * 16 + 8 - P.x, y * 16 + 8 - P.y) < 30) return it.run();

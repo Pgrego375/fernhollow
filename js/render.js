@@ -6,7 +6,7 @@ let mouseTile = null, mouseAt = null, cursorNow = '';
 const CURSOR = {};
 function cursorFor(id) { return CURSOR[id] ||= (() => { const im = icon(id), c = makeCanvas(36, 36), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 36, 36); const [x, y] = id === 'hand' ? [18, 14] : [30, 5]; return `url(${c.toDataURL()}) ${x} ${y}, pointer`; })(); }
 function setCursor() {
-  let c = 'pointer'; if (mouseAt && !title && !paused) { const a = critterAt(...mouseAt); if (a && needsPet(a) && !a.a?.ready) c = cursorFor('hand'); else if (S.loc === 'cave' && swordHeld()) c = cursorFor(held()); } else if (DECOR.on) c = DECOR.drag ? 'grabbing' : 'grab';
+  let c = 'pointer'; if (mouseAt && !title && !paused) { const a = critterAt(...mouseAt); if (a && needsPet(a) && !a.a?.ready) c = cursorFor('hand'); else if (isDungeon(S.loc) && swordHeld()) c = cursorFor(held()); } else if (DECOR.on) c = DECOR.drag ? 'grabbing' : 'grab';
   if (c !== cursorNow) cv.style.cursor = cursorNow = c;
 }
 function resize() {
@@ -39,7 +39,8 @@ const clouds = (() => { const c = makeCanvas(256, 256), g = c.getContext('2d'); 
 
 const TINT = [[360, '#ffdcc4'], [440, '#fff4e6'], [560, '#ffffff'], [990, '#ffffff'], [1110, '#ffcf9a'], [1185, '#d58fa0'], [1250, '#7a6bb4'], [1330, '#4b4a94'], [1560, '#3f4088']];
 function ambientLight() {
-  if (S.loc === 'cave') return '#4a4272';
+  if (isDungeon(S.loc)) return S.loc === 'cave' ? '#4a4272' : S.loc === 'cave2' ? '#41607a' : '#77484a';
+  if (S.loc === 'hall') return '#8a80b4';
   if (S.loc === 'house') return mix('#ffffff', '#a391bd', clamp((S.time - 1080) / 150, 0, 1));
   let c = TINT[TINT.length - 1][1]; for (let i = 1; i < TINT.length; i++) if (S.time < TINT[i][0]) { const [a, x] = TINT[i - 1], [b, y] = TINT[i]; c = mix(x, y, clamp((S.time - a) / (b - a), 0, 1)); break; }
   if (S.weather === 'rain') c = hex(rgb(c).map((v, i) => v * [.74, .8, .92][i])); if (S.weather === 'snow') c = hex(rgb(c).map((v, i) => v * [.9, .94, 1][i])); return c;
@@ -51,9 +52,9 @@ function render() {
   if (!title && !!S.built.green !== paintedGreen) showSeason();
   setCursor();
   const g = g2, [gx, gy] = camGoal(), k = title ? 1 : .22; cam.x += (gx - cam.x) * k; cam.y += (gy - cam.y) * k;
-  const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = S.loc === 'cave', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
+  const quake = shake > 0 ? Math.sin(T * 90) * shake * 12 : 0, cx = Math.round(cam.x + quake), cy = Math.round(cam.y + quake * .6), cave = isDungeon(S.loc), hall = S.loc === 'hall', out = S.loc === 'out', pen = PENS[S.loc], grove = S.loc === 'grove', vw = view.w, vh = view.h;
   g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = cave ? '#1c1430' : '#2a2138'; g.fillRect(0, 0, vw, vh);
-  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : houseImg, 0, 0);
+  g.translate(-cx, -cy); g.drawImage(out ? groundImg : cave ? caveImg : pen ? penImg(S.loc) : grove ? groveImg : hall ? hallImg : houseImg, 0, 0);
   const lights = [], list = [], add = (y, f) => list.push([y, f]), sh = (w, x, y) => { const s = ART.shadow[w]; g.drawImage(s, Math.round(x - w / 2), Math.round(y - s.height / 2)); };
   const lamp = clamp((S.time - 1110) / 130, 0, 1), night = lamp > 0;
   if (out) {
@@ -128,11 +129,19 @@ function render() {
     living(S.loc).forEach((a, i) => labels.push({ x: 32 + i * 32, y: i % 2 ? 42 : 27, text: a.name }));      // two heights so long names fit
     add(PEN_BOARD_Y * 16 + 13, () => g.drawImage(ART.board, (d + 1) * 16 - (ART.board.width >> 1), PEN_BOARD_Y * 16 + 15 - ART.board.height));
     lights.push([(d + 1) * 16, 72, 110, '#ffc87a']);
+  } else if (hall) {
+    for (const k in S.hall) { const o = S.hall[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16, jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60;
+      const im = o.t === 'forage' ? icon(o.id) : ART.gemRock; add(Y + 12, () => g.drawImage(im, X + 8 - (im.width >> 1) + jig, Y + 15 - im.height)); lights.push([X + 8, Y + 8, 26, '#5fd0c0']); }
+    const keeper = ART.gorm ||= personSprites(GORM_LOOK), kx = HALL.keeper[0] * 16 + 8, ky = HALL.keeper[1] * 16 + 14;
+    add(ky, () => g.drawImage(keeper[0][0], kx - 9, ky - 29)); labels.push({ x: kx, y: ky - 29, text: 'Gorm' }); lights.push([kx, ky - 8, 80, '#ffc87a']);
+    for (const [id, d] of Object.entries(DUNGEONS)) { labels.push({ x: d.door * 16 + 8, y: 70, text: canEnter(id) ? d.n : 'Locked' }); lights.push([d.door * 16 + 8, 52, canEnter(id) ? 44 : 20, '#d9b6ff']); }
+    for (const [x, y] of HALL.flame) { add(y * 16 + 15, () => { for (let i = 0; i < 4; i++) { const t = (T * 1.6 + hash(x + i, y)) % 1, h = (1 - t) * 14 | 0; g.fillStyle = ['#ffe08a', '#ff9a3c', '#e8501f', '#ff9a3c'][i]; g.fillRect(x * 16 + 1 + i * 4, y * 16 + 15 - h, 3, h); } }); lights.push([x * 16 + 8, y * 16 + 8, 34, '#ff8a3a']); }
+    lights.push([P.x, P.y - 8, 90, '#ffd9a0']);
   } else if (cave) {
-    add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
+    if (S.loc === 'cave') add(CAVE_SIGN.y * 16 + 13, () => g.drawImage(ART.sign, CAVE_SIGN.x * 16 - 1, CAVE_SIGN.y * 16 - 4));
     lights.push([CAVE_SIGN.x * 16 + 8, CAVE_SIGN.y * 16 + 4, 34, '#ffd9a0']);
-    for (const k in S.cave.obj) { const o = S.cave.obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
-    for (const f of foes) { add(f.y + 5, () => drawFoe(g, f)); if (Math.hypot(f.x - P.x, f.y - P.y) < 150) lights.push([f.x, f.y, f.type === 'brood' ? 46 : 20, '#a0405a']); }
+    for (const k in dun().obj) { const o = dun().obj[k], [x, y] = k.split(',').map(Number), X = x * 16, Y = y * 16; if (X < cx - 24 || X > cx + vw + 24 || Y < cy - 24 || Y > cy + vh + 24) continue; const jig = o.shake > 0 ? Math.round(Math.sin(o.shake * 60) * 1.5) : 0; if (o.shake > 0) o.shake -= 1 / 60; if (o.t === 'web') { add(Y + 1, () => { g.globalAlpha = .8; g.drawImage(ART.web, X - 1, Y - 2); g.globalAlpha = 1; }); continue; } const im = { copper: ART.copperRock, iron: ART.ironRock, coal: ART.coalRock, gem: ART.gemRock, crystal: ART.gemRock, rock: ART.rock[0] }[o.t]; sh(14, X + 8, Y + 13); add(Y + 12, () => g.drawImage(im, X - 2 + jig, Y - 3)); }
+    for (const f of foes) { add(f.y + 5, () => drawFoe(g, f)); if (Math.hypot(f.x - P.x, f.y - P.y) < 150) lights.push([f.x, f.y, FOES[f.type].boss ? 46 : 20, '#a0405a']); }
     for (const l of caveGlow) if (l[0] > cx - 80 && l[0] < cx + vw + 80 && l[1] > cy - 80 && l[1] < cy + vh + 80) lights.push(l);
     lights.push([P.x, P.y - 8, 92, '#ffd9a0']);
   } else {

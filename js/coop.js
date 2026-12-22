@@ -3,7 +3,7 @@
 // shared farm, and the host passes it on. The host also runs the clock, the animals and the night.
 const Co = (() => {
   const C = { on: false, host: false, started: false, me: 0, max: 1, code: '', players: {}, sleeping: false };
-  const PERSONAL = ['bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
+  const PERSONAL = ['hero', 'bag', 'sel', 'tools', 'energy', 'maxEnergy', 'hp', 'water', 'loc', 'x', 'y', 'dir', 'name', 'look'];
   const HOSTS = ['day', 'time', 'weather', 'tomorrow'];                 // only the host changes these
   const OWN = new Set([...PERSONAL, ...HOSTS, 'at', 'crew', 'players', 'code', 'farm', 'v', 'isNew']);
   C.PERSONAL = PERSONAL;
@@ -62,6 +62,7 @@ const Co = (() => {
       Object.assign(fresh, { loc: 'out', x: (10.5 + slot) * 16, y: 9.8 * 16 });
       r = S.crew[key] = { slot, mine: pick(fresh, PERSONAL) };
     } else Object.assign(r.mine, { name: m.name, look: m.look });
+    ensureDelve(r.mine);      // farms from before levels existed
     const pid = r.slot; r.key = key; links.set(pid, c); C.players[pid] = { name: r.mine.name, look: r.mine.look };
     flush();
     send(c, { t: 'welcome', pid, max: C.max, code: C.code, started: C.started, world: worldOf(), mine: r.mine });
@@ -77,6 +78,7 @@ const Co = (() => {
     else if (m.t === 'sleep') { if (C.players[pid]) { C.players[pid].asleep = m.v; if (m.v) UI.toast(`${C.players[pid].name} has gone to bed.`); tellPlayers(); redrawWait(); allAsleep(); } }
     else if (m.t === 'claim') { if (goalNow()?.id === m.id) award(); }
     else if (m.t === 'foes') { toAll(m, pid); foesFrom(m); }
+    else if (m.t === 'xp') { toAll(m, pid); if (S.loc === m.loc && m.not !== C.me) gainXp(m.n); }
     else if (m.t === 'hit') { if (m.to === 0) remoteHit(m, pid); else send(links.get(m.to), { ...m, from: pid }); }
     else if (m.t === 'loot') { if (m.to === 0) foeLoot(m.type); else send(links.get(m.to), m); }
   }
@@ -115,6 +117,7 @@ const Co = (() => {
     else if (m.t === 'crit') { moving(npcs, m.n); moving(critters, m.c); }
     else if (m.t === 'morning') { flush(); Object.assign(S, m.world); C.sleeping = false; base = flatten(); if (C.started && !title) UI.fade(() => morningMe(m.night, m.late), 700); }
     else if (m.t === 'foes') foesFrom(m);
+    else if (m.t === 'xp') { if (S.loc === m.loc && m.not !== C.me) gainXp(m.n); }
     else if (m.t === 'hit') remoteHit(m, m.from);
     else if (m.t === 'loot') foeLoot(m.type);
   }
@@ -134,11 +137,12 @@ const Co = (() => {
     const out = {}, put = (p, v) => { out[p] = isCount(p) ? v : JSON.stringify(v, (k, x) => k === 'shake' ? undefined : x); };
     for (const k in S) {
       if (OWN.has(k) || k === 'begun') continue; const v = S[k];
-      if (['soil', 'obj', 'grove', 'built', 'animals', 'chest', 'stats', 'found'].includes(k)) for (const q in v) put(k + '|' + q, v[q]);
+      if (['soil', 'obj', 'grove', 'hall', 'built', 'animals', 'chest', 'stats', 'found'].includes(k)) for (const q in v) put(k + '|' + q, v[q]);
       else if (k === 'people') for (const id in v) for (const f in v[id]) put(`people|${id}|${f}`, v[id][f]);
       else if (k === 'ship') for (const [id, n] of v) out['ship|' + id] = (out['ship|' + id] || 0) + n;
       else if (k === 'done') for (const id of v) put('done|' + id, 1);
-      else if (k === 'cave') { put('cave|day', v.day); put('cave|brood', v.brood); for (const n of v.dead) put(`cave|dead|${v.day}|${n}`, 1); for (const q in v.obj) put('cave|obj|' + q, v.obj[q]); }
+      else if (isDungeon(k)) { put(k + '|day', v.day); put(k + '|brood', v.brood); for (const n of v.dead) put(`${k}|dead|${v.day}|${n}`, 1); for (const q in v.obj) put(k + '|obj|' + q, v.obj[q]); }
+      else if (k === 'delve') { for (const g in v) if (typeof v[g] === 'object') { for (const q in v[g]) put(`delve|${g}|${q}`, v[g][q]); } else put('delve|' + g, v[g]); }
       else if (k === 'home') { for (const f in v) if (f !== 'stored') put('home|' + f, v[f]); for (const id in v.stored) put('home|stored|' + id, v.stored[id]); }
       else put(k, v);
     }
@@ -147,7 +151,7 @@ const Co = (() => {
   function diff() {
     const now = flatten(), ops = [];
     for (const p in now) if (now[p] !== base[p]) ops.push(isCount(p) ? ['+', p, now[p] - (base[p] || 0)] : ['=', p, now[p]]);
-    for (const p in base) if (!(p in now)) { if (isCount(p)) { if (base[p]) ops.push(['+', p, -base[p]]); } else if (!/^(done\||cave\|dead\|)/.test(p)) ops.push(['-', p]); }
+    for (const p in base) if (!(p in now)) { if (isCount(p)) { if (base[p]) ops.push(['+', p, -base[p]]); } else if (!/^(done\||cave\d?\|dead\|)/.test(p)) ops.push(['-', p]); }
     base = now; return ops.filter(o => o[0] !== '+' || o[2]);
   }
   function flush() {
@@ -158,7 +162,7 @@ const Co = (() => {
     const k = p.split('|');
     if (k[0] === 'ship') { let q = S.ship.find(s => s[0] === k[1]); if (!q) S.ship.push(q = [k[1], 0]); q[1] += v; if (q[1] <= 0) S.ship.splice(S.ship.indexOf(q), 1); return; }
     if (k[0] === 'done') { if (op === '=' && !S.done.includes(k[1])) { S.done.push(k[1]); const g = GOALS.find(g => g.id === k[1]); if (g && C.started) UI.toast(`Goal done: ${g.t}.`, 1); } return; }
-    if (k[0] === 'cave' && k[1] === 'dead') { if (+k[2] === S.cave.day && !S.cave.dead.includes(+k[3])) S.cave.dead.push(+k[3]); return; }
+    if (isDungeon(k[0]) && k[1] === 'dead') { const F = S[k[0]]; if (+k[2] === F.day && !F.dead.includes(+k[3])) F.dead.push(+k[3]); return; }
     let o = S; while (k.length > 1) o = o[k.shift()] ||= {}; const last = k[0];
     if (op === '+') o[last] = (o[last] || 0) + v;
     else if (op === '-') delete o[last];
@@ -173,11 +177,13 @@ const Co = (() => {
     flush();               // send my own changes first, so they are not mistaken for theirs
     let house = false, herd = false;
     for (const [op, p, v] of ops) {
-      if (p === 'cave|day' && op === '=' && JSON.parse(v) !== S.cave.day) { S.cave.dead = []; S.cave.obj = {}; }
+      const [floor, what] = p.split('|'); if (isDungeon(floor) && what === 'day' && op === '=' && JSON.parse(v) !== S[floor].day) { S[floor].dead = []; S[floor].obj = {}; }
       write(op, p, v); if (p.startsWith('home|')) house = true; if (p.startsWith('animals|')) herd = true;
     }
     base = flatten();
+    if (ops.some(o => o[1].startsWith('delve|cracked'))) { laySolidsHall(); if (S.loc === 'hall') paintHall(); }
     if (!C.started || title) return;
+    for (const [op, p] of ops) if (op === '=' && p.startsWith('delve|beaten|')) abilityNews(p.slice(13));
     if (house) { if (DECOR.on) { DECOR.sel = DECOR.drag = null; } rebuildHouse(); if (DECOR.on) UI.decor(); }
     if (herd) spawnCritters();
     UI.dirty(); UI.hud(); UI.refresh();
@@ -231,13 +237,14 @@ const Co = (() => {
   };
 
   // ---------- spiders: the first player into the cave moves them for everyone there ----------
-  const inCave = () => Object.entries(others).filter(([, o]) => o.loc === 'cave').map(([pid]) => +pid);
-  C.foeOwner = () => !C.on ? C.me : Math.min(...inCave(), S.loc === 'cave' ? C.me : Infinity);
-  C.targets = () => [...(S.hp > 0 ? [{ x: P.x, y: P.y }] : []), ...Object.values(others).filter(o => o.loc === 'cave')];
+  const inCave = (loc = S.loc) => isDungeon(loc) ? Object.entries(others).filter(([, o]) => o.loc === loc).map(([pid]) => +pid) : [];      // others on my level
+  C.foeOwner = () => !C.on ? C.me : Math.min(...inCave(), isDungeon(S.loc) ? C.me : Infinity);
+  C.targets = () => [...(S.hp > 0 ? [{ x: P.x, y: P.y }] : []), ...Object.values(others).filter(o => o.loc === S.loc)];
+  C.shareXp = (n, not) => { const m = { t: 'xp', loc: S.loc, n, not }; if (C.host) toAll(m); else toHost(m); };
   function foesFrom(m) {
-    if (S?.loc !== 'cave' || C.foeOwner() === C.me) return;
+    if (S?.loc !== m.loc || C.foeOwner() === C.me) return;
     const old = new Map(foes.map(f => [f.id, f]));
-    foes = m.f.map(([id, type, x, y, st, t, face, hp, hit, anim]) => { const f = old.get(id) || { id, type, x, y, hx: x, hy: y, vx: 0, vy: 0 }; return Object.assign(f, { tx: x, ty: y, st, t, f: face, hp, hit, anim }); });
+    foes = m.f.map(([id, type, x, y, st, t, face, hp, hit, anim]) => { const f = old.get(id) || { id, type, x, y, hx: x, hy: y, vx: 0, vy: 0 }; const slammed = f.st === 'wind' && st === 'rest' && FOES[type].pound; Object.assign(f, { tx: x, ty: y, st, t, f: face, hp, hit, anim }); if (slammed) pound(f); return f; });
   }
   C.sendHit = (f, dmg, ang) => { const to = C.foeOwner(), m = { t: 'hit', to, id: f.id, dmg, ang }; if (C.host) send(links.get(to), { ...m, from: 0 }); else toHost(m); f.hit = .14; };
   function remoteHit(m, from) { const f = foes.find(f => f.id === m.id); if (f) hurtFoe(f, m.dmg, m.ang, from); }
@@ -251,7 +258,7 @@ const Co = (() => {
     S.time = Math.min(DAY_END, S.time + dt * MIN_PER_SEC);
     flush();
     const owner = C.foeOwner();
-    if (S.loc === 'cave' && owner === C.me && inCave().length) { const m = { t: 'foes', f: foes.map(f => [f.id, f.type, Math.round(f.x), Math.round(f.y), f.st, +f.t.toFixed(2), f.f, f.hp, Math.max(0, +f.hit.toFixed(2)), +f.anim.toFixed(1)]) }; if (C.host) toAll(m); else toHost(m); }
+    if (isDungeon(S.loc) && owner === C.me && inCave().length) { const m = { t: 'foes', loc: S.loc, f: foes.map(f => [f.id, f.type, Math.round(f.x), Math.round(f.y), f.st, +f.t.toFixed(2), f.f, f.hp, Math.max(0, +f.hit.toFixed(2)), +f.anim.toFixed(1)]) }; if (C.host) toAll(m); else toHost(m); }
     if (C.host) {
       const loc = S.loc; S.loc = 'out'; updateCreatures(Math.min(.2, dt)); S.loc = loc;
       const p = { 0: mine() }; for (const pid in others) if (links.has(+pid)) p[pid] = others[pid];

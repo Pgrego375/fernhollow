@@ -128,3 +128,12 @@ canvas.mini { width: 36px; height: 60px; image-rendering: pixelated; }
 .cal { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; } .cal div { min-height: 44px; background: #e4cda3; padding: 2px 4px; display: flex; flex-direction: column; align-items: center; } .cal span { align-self: flex-start; font-size: 18px; line-height: 1; } .cal .past { opacity: .5; } .cal .today { background: var(--red); color: #fff; }
 .devgive { display: grid; grid-template-columns: 1fr 70px auto; gap: 8px; } .devgive select { height: 46px; border: 3px solid var(--ink); background: #fff; font: inherit; min-width: 0; }
 #status { pointer-events: auto; cursor: pointer; }
+
+#abil { position: absolute; left: calc(14px + var(--sal, 0px)); bottom: calc(92px + var(--sab)); display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; pointer-events: none; }
+#abil .lvl { background: var(--ink); color: #fff; padding: 2px 9px; font-size: 20px; order: 9; }
+#abil button { pointer-events: auto; touch-action: none; min-width: 74px; padding: 6px 10px; border: 0; background: var(--paper); font-size: 23px; line-height: 1; box-shadow: 0 -3px 0 var(--ink), 0 3px 0 var(--ink), -3px 0 0 var(--ink), 3px 0 0 var(--ink); }
+#abil button small { display: block; font-size: 15px; opacity: .65; }
+#abil button.wait { opacity: .45; }
+.touch #abil { left: auto; right: calc(20px + var(--sar)); bottom: calc(200px + var(--sab)); align-items: flex-end; }
+.touch #abil button { min-width: 92px; min-height: 54px; } .touch #abil button small { display: none; }
+@media (max-height: 480px) { .touch #abil { right: calc(126px + var(--sar)); bottom: calc(24px + var(--sab)); } }

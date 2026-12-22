@@ -18,6 +18,9 @@ const CROPS = {
   beet:       { n: 'Beet',       seasons: [2],    days: 4, seed: 22, p: 52,  look: 'root',  e: 12, pal: ['#6a1f4d', '#96306a', '#c25590', '#eaa0c4'] },
   pumpkin:    { n: 'Pumpkin',    seasons: [2],    days: 9, seed: 90, p: 265, look: 'gourd', e: 25, pal: ['#a84a1c', '#dd7226', '#f79a3c', '#ffcf7a'] },
   grape:      { n: 'Grape',      seasons: [2],    days: 7, again: 3, seed: 70, p: 60, look: 'vine', e: 14, pal: ['#4a2570', '#7440a3', '#a06bd0', '#d9b6f2'] },
+  glowcap:    { n: 'Glowcap', seasons: [0, 1, 2, 3], days: 4, seed: 60, p: 70, look: 'root', e: 8, pal: ['#1f6f78', '#35b0ac', '#7fe6d6', '#d9fff4'] },
+  pepper:     { n: 'Fire pepper', seasons: [0, 1, 2, 3], days: 6, again: 3, seed: 90, p: 75, look: 'bush', e: 10, pal: ['#8f1f1f', '#e0401f', '#ff8a2a', '#ffd060'] },
+  starfruit:  { n: 'Starfruit', seasons: [1, 2], days: 10, seed: 300, p: 640, look: 'gourd', e: 40, pal: ['#a8781a', '#e8b82a', '#ffe050', '#fff8b0'] },
   kale:       { n: 'Snow kale',  seasons: [3],    days: 5, seed: 35, p: 90,  look: 'leaf',  e: 18, pal: ['#1f5f5a', '#34897a', '#62b594', '#b2e3b8'] }
 };
 
@@ -56,6 +59,17 @@ const ITEMS = {
   sword2:{ n: 'Copper sword', p: 260, k: 'sword', dmg: 14, d: 'Warm to the touch and properly sharp.' },
   sword3:{ n: 'Iron sword', p: 700, k: 'sword', dmg: 22, d: 'Heavy enough to send a spider flying.' },
   sword4:{ n: 'Fang blade', p: 1500, k: 'sword', dmg: 34, d: 'Iron, silk and one very large tooth.' },
+  spear: { n: 'Silk-wrapped spear', p: 420, k: 'sword', dmg: 17, reach: 40, arc: .6, d: 'A narrow thrust with a long reach.' },
+  hammer:{ n: 'Crystal hammer', p: 1200, k: 'sword', dmg: 48, reach: 30, arc: 2.3, wait: 1.25, d: 'Slow, wide and very heavy.' },
+  emberblade:{ n: 'Ember blade', p: 2500, k: 'sword', dmg: 52, reach: 31, wait: .65, d: 'Still warm from the golem’s heart.' },
+  vest:  { n: 'Padded vest', d: 'Armor.' }, silkw: { n: 'Silkweave', d: 'Armor.' }, plate: { n: 'Golem plate', d: 'Armor.' },
+  crystal:{ n: 'Cave crystal', p: 60, d: 'Found in the deeper levels.' },
+  slimegel:{ n: 'Slime gel', p: 22, d: 'Wobbles. Gorm uses it to temper steel.' },
+  ember: { n: 'Ember shard', p: 45, d: 'Dropped by the things that live in the hot deep.' },
+  slimecore:{ n: 'King’s jelly', p: 500, d: 'From the Slime King.' },
+  golemcore:{ n: 'Golem core', p: 900, d: 'The golem’s heart. Gorm can forge with it.' },
+  stew:  { n: 'Glowcap stew', p: 260, e: 80, d: 'It glows a little going down.' },
+  curry: { n: 'Fire curry', p: 420, e: 100, d: 'Hot enough to wake a golem.' },
   gem:   { n: 'Tide opal', p: 160, d: 'A rare find in the cave and the hill quarry.' },
   acorn: { n: 'Acorn', p: 5, k: 'place', d: 'Plant it on your farm to grow a tree.' },
   hay:   { n: 'Hay', p: 4, d: 'Put it in the trough. Animals need it in rain and winter.' },
@@ -130,7 +144,9 @@ const COOK = [
   { id: 'omelette', make: 1, need: [['egg', 2], ['milk', 1]] },
   { id: 'tart', make: 1, need: [['anyberry', 2], ['egg', 1]] },
   { id: 'chowder', make: 1, need: [['anyfish', 2], ['milk', 1]] },
-  { id: 'pie', make: 1, need: [['pumpkin', 1], ['egg', 1], ['milk', 1]] }
+  { id: 'pie', make: 1, need: [['pumpkin', 1], ['egg', 1], ['milk', 1]] },
+  { id: 'stew', make: 1, need: [['glowcap', 2], ['milk', 1]] },
+  { id: 'curry', make: 1, need: [['pepper', 2], ['egg', 1], ['milk', 1]] }
 ];
 const GROUPS = {
   anyfish:   { n: 'any fish', ids: Object.keys(FISH).filter(f => f !== 'moonkoi') },
@@ -145,12 +161,6 @@ const SMELT = [
   { id: 'febar', need: [['iron', 3], ['coal', 1]], minutes: 60 },
   { id: 'coal', need: [['wood', 6]], minutes: 20 },
   { id: 'glass', need: [['stone', 4], ['coal', 1]], minutes: 30 }
-];
-const SWORDS = [
-  { id: 'sword1', cost: 150, need: [] },
-  { id: 'sword2', cost: 400, need: [['cubar', 4]] },
-  { id: 'sword3', cost: 1200, need: [['febar', 5]] },
-  { id: 'sword4', cost: 2500, need: [['febar', 6], ['silk', 8], ['fang', 1]] }
 ];
 const CAN_HOLDS = [0, 16, 40, 90];           // tiles of water by watering can level
 
@@ -193,7 +203,7 @@ const PEOPLE = {
     look: { skin: '#8a5a3f', hair: '#e8e0d5', style: 'long', shirt: '#5a5f73', pants: '#2f3346', apron: '#a8643a' },
     likes: ['gem', 'copper', 'mushroom', 'omelette', 'sunflower'], hates: ['boot', 'egg'],
     gift: ['copper', 8],
-    lines: ['I work in bars, not ore. Build a furnace, feed it coal, and bring me what comes out.', 'The quarry fills back in overnight. I have stopped asking how.', 'There is iron in the cave past your barn. There are also spiders. Buy a sword first.', 'Watch a spider before you swing. It crouches, then it jumps.', 'A sprinkler is just a watering can that wakes up before you do.', 'Heat, hammer, water, repeat.'],
+    lines: ['I work in bars, not ore. Build a furnace, feed it coal, and bring me what comes out.', 'The quarry fills back in overnight. I have stopped asking how.', 'There is iron in the cave past your barn. There are also spiders. Gorm at the entrance sells swords.', 'Watch a spider before you swing. It crouches, then it jumps.', 'A sprinkler is just a watering can that wakes up before you do.', 'Heat, hammer, water, repeat.'],
     rain: 'Rain on a hot tin roof. Best sound there is.',
     warm: ['I made you a set of hinges. You do not need hinges. Take them anyway.', 'You swing a pick like you mean it now.']
   },
@@ -237,8 +247,8 @@ const GOALS = [
   { id: 'home', t: 'Buy 3 things for your house', hint: 'Maren sells furniture, wallpaper and floors south of the village square. Use Decorate at home to move things.', at: s => s.stats.furnished, of: 3, pay: 200 },
   { id: 'smelt', t: 'Smelt 3 metal bars', hint: 'Make a furnace from the Craft page and place it on your farm. Ore and coal come from the cave past your barn, or from Sunniva.', at: s => s.stats.smelted, of: 3, pay: 200 },
   { id: 'tool', t: 'Upgrade a tool', hint: 'Take metal bars to Sunniva.', at: s => +Object.values(s.tools).some(l => l > 1), of: 1, pay: 200 },
-  { id: 'sword', t: 'Get yourself a sword', hint: 'Sunniva sells a training sword.', at: s => +s.bag.concat(s.chest).some(b => b && b[0].startsWith('sword')), of: 1, pay: 100 },
-  { id: 'spiders', t: 'Defeat 8 cave spiders', hint: 'Follow the gravel path up past your barn. Step aside when a spider crouches, then swing.', at: s => s.stats.spiders, of: 8, pay: 300 },
+  { id: 'sword', t: 'Get yourself a sword', hint: 'Gorm, just inside the cave, sells a training sword.', at: s => +s.bag.concat(s.chest).some(b => b && ITEMS[b[0]].k === 'sword'), of: 1, pay: 100 },
+  { id: 'spiders', t: 'Defeat 8 cave spiders', hint: 'Cook Gorm a garden salad for the Web Hollow key. Step aside when a spider crouches, then swing.', at: s => s.stats.spiders, of: 8, pay: 300 },
   { id: 'cook', t: 'Cook a meal at home', hint: 'Use the stove in your house.', at: s => s.stats.cooked, of: 1, pay: 150 },
   { id: 'friend', t: 'Reach 3 hearts with someone', hint: 'Talk every day and bring gifts they like.', at: s => Math.max(...Object.values(s.people).map(p => Math.floor(p.pts / 100))), of: 3, pay: 400 },
   { id: 'barn', t: 'Rebuild the barn', hint: 'Bring 80 wood, 40 stone and 800 gold to the barn door.', at: s => +!!s.built.barn, of: 1, pay: 500 },
@@ -251,6 +261,7 @@ const GOALS = [
 // w and h: floor tiles it covers. kind: floor (you walk around it), rug (you walk on it) or wall (hangs up).
 // c: comfort. use: what happens when you use it. glow: light at night.
 const FURNITURE = {
+  gym:       { n: 'Training bench', w: 2, h: 1, cost: 1200, c: 3, use: 'gym', cat: 'Bedroom', d: 'One workout a day' },
   bed:       { n: 'Oak bed', w: 2, h: 2, cost: 400, c: 6, use: 'sleep', cat: 'Bedroom' },
   bed_rose:  { n: 'Rose bed', w: 2, h: 2, cost: 750, c: 10, use: 'sleep', cat: 'Bedroom' },
   bed_master:{ n: 'Master bed', w: 3, h: 2, cost: 1200, c: 12, use: 'sleep', cat: 'Bedroom' },
@@ -303,4 +314,4 @@ const FLOORS = {
   slate:   { n: 'Blue slate', cost: 350, c: ['#4d566e', '#69748d', '#7a86a0', '#8d99b2'], pat: 'stone' }
 };
 const HOUSE_SIZES = [{ w: 13, h: 10 }, { w: 18, h: 12, cost: 3500, wood: 80, stone: 40 }];
-const TIPS = ['Strawberries, tomatoes, blueberries and grapes keep giving after the first harvest.', 'Plant pumpkins on the first days of autumn. They take 9 watered days.', 'A jam jar more than doubles what a crop is worth.', 'Iron only comes from the cave. Copper and coal come from both the cave and the quarry.', 'Spiders crouch before they jump. Step to the side, then hit them while they rest.', 'Six wood in the furnace makes one coal.', 'Meals give back health as well as energy.', 'The moon koi only rises in the pond after 7 PM.', 'The brood mother returns a week after you beat her.'];
+const TIPS = ['Strawberries, tomatoes, blueberries and grapes keep giving after the first harvest.', 'Plant pumpkins on the first days of autumn. They take 9 watered days.', 'A jam jar more than doubles what a crop is worth.', 'Iron only comes from the cave. Copper and coal come from both the cave and the quarry.', 'Spiders crouch before they jump. Step to the side, then hit them while they rest.', 'Six wood in the furnace makes one coal.', 'Meals give back health as well as energy.', 'The moon koi only rises in the pond after 7 PM.', 'Each dungeon boss returns a week after it is beaten.', 'A cooked meal gives a 20% boost until you sleep. Only the last one counts.', 'A training bench from Maren gives you one workout a day.'];
